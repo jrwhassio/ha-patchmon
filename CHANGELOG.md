@@ -1,8 +1,15 @@
 # Versionshinweise
 
-## 0.1.1
+## 0.1.1 – 30.11.2026
 
 Ein gespeicherter Patchauftrag, der von PatchMon mit HTTP 404 beantwortet wird, blockiert nicht mehr den Start und die Überwachung. Die Auftragssperre bleibt erhalten, damit kein doppelter Patchauftrag entsteht. Der betroffene Server zeigt einen Prüfhinweis im Patchstatus. Andere API-Fehler werden weiterhin gemeldet.
+
+### Aktualisierung und Prüfung
+
+- Bestehende Installation über HACS erneut aus dem Branch `main` herunterladen und Home Assistant vollständig neu starten. Eine Neueinrichtung ist nicht erforderlich.
+- Einstellungen, Gerätezuordnungen und gespeicherte Auftragssperren bleiben erhalten.
+- Den Prüfhinweis bei einem nicht gefundenen Auftrag in PatchMon untersuchen. Die Auftragssperre erst nach bewusster Prüfung manuell zurücksetzen.
+- 49 automatisierte Tests sowie die Codeprüfung erfolgreich; erfolgreicher Start nach Installation der Korrektur auf einem produktiven Home Assistant vom Anwender bestätigt.
 
 ## 0.1.0
 
