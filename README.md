@@ -27,15 +27,9 @@ Dieses eigenständige Projekt steht in keiner offiziellen Verbindung zu PatchMon
 
 Die Automatik ist für neue Server ausgeschaltet. PatchMon und seine Agenten führen die Updates aus. Diese Integration verändert keine PatchMon-Module oder Lizenzprüfungen.
 
-## Private Entwicklungsphase
+## Installation über den Marketplace
 
-Das Repository wird zunächst privat im Konto `jrwhassio` geführt. Es ist nicht im allgemeinen Marketplace-Katalog veröffentlicht. Der reguläre Marketplace-Installations- und Updateweg setzt ein öffentliches Repository voraus und ist während dieser privaten Phase nicht verfügbar. Die bisherige manuelle Installation bleibt der vorgesehene Weg.
-
-Entwicklungsstand und Quellcode werden über dieses private Repository verwaltet. Es werden keine produktiven Zugangsdaten oder Serverinventare mitgeliefert. Eine spätere Veröffentlichung erfolgt nur nach bewusster Entscheidung des Eigentümers.
-
-## Spätere Installation über den Marketplace
-
-Falls der Eigentümer das Repository später öffentlich zugänglich macht und eine Release-Version bereitstellt:
+Das Repository ist öffentlich zugänglich. Es ist nicht im allgemeinen Marketplace-Katalog gelistet und kann über seinen GitHub-Link hinzugefügt werden.
 
 1. In Home Assistant **Einstellungen → Marketplace → Über Link hinzufügen** öffnen.
 2. `https://github.com/jrwhassio/ha-patchmon` eingeben. Für benutzerdefinierte Repositorys ist eine GitHub-Verbindung erforderlich.
