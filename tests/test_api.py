@@ -3,6 +3,7 @@ from aiohttp import ClientSession, web
 
 from custom_components.patchmon.api import (
     AuthenticationError,
+    NotFoundError,
     PatchMonClient,
     PatchMonError,
     PermissionError,
@@ -63,7 +64,7 @@ async def test_api_pagination_and_auth(aiohttp_server):
 
 @pytest.mark.parametrize(
     "status, error",
-    [(403, PermissionError), (500, PatchMonError), (302, PatchMonError)],
+    [(403, PermissionError), (404, NotFoundError), (500, PatchMonError), (302, PatchMonError)],
 )
 async def test_write_not_retried_on_error(aiohttp_server, status, error):
     count = 0

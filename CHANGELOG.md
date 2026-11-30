@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## 0.1.1
+
+Ein gespeicherter Patchauftrag, der von PatchMon mit HTTP 404 beantwortet wird, blockiert nicht mehr den Start und die Überwachung. Die Auftragssperre bleibt erhalten, damit kein doppelter Patchauftrag entsteht. Der betroffene Server zeigt einen Prüfhinweis im Patchstatus. Andere API-Fehler werden weiterhin gemeldet.
+
 ## 0.1.0
 
 Erste Version mit Server- und Updateüberwachung, fester Patchzeit beziehungsweise Verzögerung, manueller Auftragserstellung und Automatik je Server. Enthält dauerhafte Auftragssperre, Benutzeroberfläche zur Einrichtung und deutsche Anleitung.

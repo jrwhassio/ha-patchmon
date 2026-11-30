@@ -7,7 +7,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from .api import PatchMonError
+from .api import NotFoundError, PatchMonError
 
 TIME_PATTERN = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
 
@@ -239,7 +239,19 @@ class Planner:
                     or host_id in active_ids
                 ):
                     continue
-                run = await self.api.request("GET", f"/patching/runs/{guard['run_id']}")
+                try:
+                    run = await self.api.request(
+                        "GET", f"/patching/runs/{guard['run_id']}"
+                    )
+                except NotFoundError:
+                    # A missing/invisible historical run must not block monitoring.
+                    # Keep the guard: a 404 never proves that patching did not occur.
+                    item["last_status"] = "not_found"
+                    item["error"] = (
+                        "Gespeicherter Patchauftrag nicht gefunden (404). "
+                        "Auftragssperre bleibt bestehen; in PatchMon prüfen."
+                    )
+                    continue
                 item["last_status"] = run.get("status", "unknown")
                 if host.get("updatesCount") != 0 or host.get("isStale", True):
                     continue

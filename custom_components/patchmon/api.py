@@ -12,6 +12,10 @@ class PatchMonError(Exception):
     """An API or planning error safe to display to the user."""
 
 
+class NotFoundError(PatchMonError):
+    """The requested resource was not found (HTTP 404)."""
+
+
 class AuthenticationError(PatchMonError):
     """Invalid credentials or interactive authentication required."""
 
@@ -66,6 +70,8 @@ class PatchMonClient:
                     raise PermissionError(
                         "PatchMon: permission or module missing (403)"
                     )
+                if response.status == 404:
+                    raise NotFoundError("PatchMon resource not found (404)")
                 if response.status >= 400 or 300 <= response.status < 400:
                     raise PatchMonError(
                         f"PatchMon HTTP {response.status}; check the server"

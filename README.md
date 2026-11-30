@@ -10,7 +10,7 @@ Dieses eigenständige Projekt steht in keiner offiziellen Verbindung zu PatchMon
 
 | Bestandteil | Stand |
 |---|---|
-| Integration | 0.1.0, erste Version |
+| Integration | 0.1.1 |
 | Home Assistant | Automatisiert getestet mit 2026.11.0 |
 | PatchMon | Implementiert anhand der API und des Quellcodes von 2.1.8 |
 | Praxistest | Erfolgreicher Patchlauf von einem Anwender bestätigt |
@@ -62,8 +62,9 @@ Unterstützt werden Patchaufträge für Debian, Ubuntu, Raspbian beziehungsweise
 
 Das Ausschalten der Automatik oder Entfernen der Integration storniert keine bereits in PatchMon geplanten Aufträge. Zeitänderungen verschieben bereits angelegte Aufträge nicht.
 
-## Bekannte Einschränkungen von 0.1.0
+## Bekannte Einschränkungen
 
+- Wird ein gespeicherter Patchauftrag nicht gefunden (HTTP 404), läuft die Überwachung weiter. Die Auftragssperre bleibt erhalten; vor einem manuellen Zurücksetzen den Auftrag in PatchMon prüfen.
 - Eine alte Fehlermeldung kann nach erfolgreicher Zeitkonfiguration noch im Patchstatus stehen. Nach erfolgreicher Auftragserstellung wird sie entfernt.
 - Eine fremde direkte Richtlinienzuordnung wird nicht übernommen oder überschrieben.
 - Nach einem erfolgreichen Lauf bleibt die Auftragssperre bestehen, bis eine neue Meldung mit null Updates vorliegt. Bei verbleibenden Paketen oder Fehlern muss ein neuer Versuch nach Prüfung bewusst freigegeben werden.

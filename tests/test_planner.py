@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from custom_components.patchmon.api import PatchMonError
+from custom_components.patchmon.api import NotFoundError, PatchMonError
 from custom_components.patchmon.engine import Planner
 
 HOST = "1e82d972-2159-475a-bb7d-1b2f57294d27"
@@ -273,3 +273,37 @@ async def test_automation_opt_in_is_persistent(context):
     assert not planner.state[HOST]["enabled"]
     await planner.set_enabled(HOST, True)
     assert saved[-1][HOST]["enabled"]
+
+
+async def test_missing_run_preserves_guard_and_observes_other_hosts(context):
+    planner, api, host, _, saved = context
+    await planner.queue(HOST)
+    guard = deepcopy(planner.state[HOST]["guard"])
+    other = "ecb7cbf3-52a2-45cb-981b-229e5bf27705"
+    planner.state[other] = {"guard": {"state": "submitted", "run_id": "other"}}
+    original = api.request.side_effect
+
+    async def request(method, path, body=None):
+        if path == f"/patching/runs/{RUN}":
+            raise NotFoundError("404")
+        return await original(method, f"/patching/runs/{RUN}", body)
+
+    api.request.side_effect = request
+    host["updatesCount"] = 0
+    await planner.observe({HOST: host, other: dict(host)}, [])
+    assert saved[-1][HOST]["guard"] == guard
+    assert saved[-1][HOST]["last_status"] == "not_found"
+    assert "404" in saved[-1][HOST]["error"]
+    assert "guard" not in saved[-1][other]
+    restored = Planner(api, "entry", deepcopy(saved[-1]), planner.save)
+    with pytest.raises(PatchMonError, match="already submitted"):
+        await restored.queue(HOST)
+
+
+async def test_other_run_errors_still_propagate(context):
+    planner, api, host, *_ = context
+    await planner.queue(HOST)
+    api.request.side_effect = PatchMonError("server error")
+    with pytest.raises(PatchMonError, match="server error"):
+        await planner.observe({HOST: host}, [])
+    assert planner.state[HOST]["guard"]
