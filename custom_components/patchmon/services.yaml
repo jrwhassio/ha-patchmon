@@ -1,0 +1,58 @@
+configure_schedule:
+  name: Patchzeit festlegen
+  description: Erstellt eine eigene Richtlinie in PatchMon und weist sie dem Server zu. Feste Uhrzeit gilt in der PatchMon-Organisationszeitzone. Genau eine Zeitoption wählen. Kein verbindliches Fensterende.
+  fields:
+    config_entry_id:
+      name: PatchMon-Verbindung
+      required: true
+      selector:
+        config_entry:
+          integration: patchmon
+    host_id:
+      name: PatchMon Host-ID
+      required: true
+      selector:
+        text:
+    fixed_time:
+      name: Startzeit HH:MM
+      example: '03:00'
+      selector:
+        text:
+    delay_minutes:
+      name: Verzögerung ab Auftragserstellung
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min
+          mode: box
+create_patch:
+  name: Patchauftrag erstellen
+  description: Plant alle Paketupdates des Servers nach seiner HA-Richtlinie. Kann Updates ohne weitere Freigabe ausführen. Ein bereits übermittelter Auftrag verhindert Doppelaufträge.
+  fields:
+    config_entry_id:
+      name: PatchMon-Verbindung
+      required: true
+      selector:
+        config_entry:
+          integration: patchmon
+    host_id:
+      name: PatchMon Host-ID
+      required: true
+      selector:
+        text:
+reset_guard:
+  name: Auftragssperre zurücksetzen
+  description: Nur nach Prüfung in PatchMon verwenden. Erlaubt einen erneuten Versuch, auch durch eine eingeschaltete Automatik. Aktive Aufträge verhindern das Zurücksetzen.
+  fields:
+    config_entry_id:
+      name: PatchMon-Verbindung
+      required: true
+      selector:
+        config_entry:
+          integration: patchmon
+    host_id:
+      name: PatchMon Host-ID
+      required: true
+      selector:
+        text:

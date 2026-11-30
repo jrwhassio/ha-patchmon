@@ -1,0 +1,20 @@
+# Beispiele einzeln unter Entwicklerwerkzeuge > Aktionen ausführen.
+# Platzhalter durch IDs aus den Attributen einer PatchMon-Entität ersetzen.
+# Zeitvorgabe erstellen:
+action: patchmon.configure_schedule
+data:
+  config_entry_id: DEINE_HA_KONFIGURATIONS_ID
+  host_id: DEINE_PATCHMON_HOST_UUID
+  fixed_time: '03:00'
+---
+# Echten Patchauftrag erstellen:
+action: patchmon.create_patch
+data:
+  config_entry_id: DEINE_HA_KONFIGURATIONS_ID
+  host_id: DEINE_PATCHMON_HOST_UUID
+---
+# Nach Prüfung des Ergebnisses in PatchMon einen neuen Versuch erlauben:
+action: patchmon.reset_guard
+data:
+  config_entry_id: DEINE_HA_KONFIGURATIONS_ID
+  host_id: DEINE_PATCHMON_HOST_UUID

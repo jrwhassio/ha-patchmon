@@ -1,0 +1,48 @@
+{
+  "title": "PatchMon",
+  "config": {
+    "step": {
+      "user": {
+        "title": "PatchMon verbinden",
+        "description": "PatchMon 2.1.8 mit aktivierten Modulen Patching und Patching Policies. Lokaler Benutzer erforderlich. Automatik ist anfangs ausgeschaltet.",
+        "data": {
+          "url": "PatchMon-Adresse",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      },
+      "reconfigure": {
+        "title": "Zugangsdaten ändern",
+        "description": "PatchMon 2.1.8 mit aktivierten Modulen Patching und Patching Policies. Lokaler Benutzer erforderlich. Automatik ist anfangs ausgeschaltet.",
+        "data": {
+          "url": "PatchMon-Adresse",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      },
+      "reauth_confirm": {
+        "title": "PatchMon erneut anmelden",
+        "description": "PatchMon 2.1.8 mit aktivierten Modulen Patching und Patching Policies. Lokaler Benutzer erforderlich. Automatik ist anfangs ausgeschaltet.",
+        "data": {
+          "url": "PatchMon-Adresse",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Anmeldung fehlgeschlagen. Lokalen Benutzer mit Passwort verwenden; interaktive Zwei-Faktor-Anmeldung und SSO werden nicht unterstützt.",
+      "missing_permission": "Berechtigungen oder PatchMon-Module fehlen. Benötigt: Hosts ansehen, Patching und Patching Policies; zum Schreiben zusätzlich Patching verwalten.",
+      "cannot_connect": "Keine gültige PatchMon-2.1.8-API-Antwort. URL, Erreichbarkeit und Zertifikat prüfen.",
+      "invalid_url": "HTTP(S)-URL ohne Zugangsdaten eingeben. Zum Wechsel des Servers Integration neu hinzufügen."
+    },
+    "abort": {
+      "already_configured": "Dieser PatchMon-Server ist bereits eingerichtet.",
+      "reauth_successful": "Zugangsdaten aktualisiert.",
+      "reconfigure_successful": "Konfiguration aktualisiert."
+    }
+  }
+}
