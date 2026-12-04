@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## Kompatibilitätsprüfung – 04.12.2026
+
+PatchMon Community 0.1.1 wurde mit Home Assistant Core 2026.12.0 unter Python 3.14 getestet: 52 Tests erfolgreich. Kein Laufzeit-Codeupdate erforderlich. Die Tests umfassen zusätzlich den Erhalt von Geräte- und Entitätszuordnungen beim Benutzerwechsel, Wiederherstellung nach Verbindungsfehlern und Neuladen mit einem nicht gefundenen historischen Patchauftrag bei erhaltener Auftragssperre. Der GitHub-Testworkflow prüft künftig HA 2026.11.0 und 2026.12.0. Tests verwenden simulierte PatchMon-Antworten; kein produktiver Patchlauf und kein Browser-Dashboardtest.
+
 ## 0.1.1 – 30.11.2026
 
 Ein gespeicherter Patchauftrag, der von PatchMon mit HTTP 404 beantwortet wird, blockiert nicht mehr den Start und die Überwachung. Die Auftragssperre bleibt erhalten, damit kein doppelter Patchauftrag entsteht. Der betroffene Server zeigt einen Prüfhinweis im Patchstatus. Andere API-Fehler werden weiterhin gemeldet.

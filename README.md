@@ -11,7 +11,7 @@ Dieses eigenständige Projekt steht in keiner offiziellen Verbindung zu PatchMon
 | Bestandteil | Stand |
 |---|---|
 | Integration | 0.1.1 |
-| Home Assistant | Automatisiert getestet mit 2026.11.0 |
+| Home Assistant | Automatisiert getestet mit 2026.11.0 und 2026.12.0 |
 | PatchMon | Implementiert anhand der API und des Quellcodes von 2.1.8 |
 | Praxistest | Erfolgreicher Patchlauf von einem Anwender bestätigt |
 | Andere Versionen | Noch nicht als kompatibel bestätigt |
@@ -78,7 +78,7 @@ Das Ausschalten der Automatik oder Entfernen der Integration storniert keine ber
 - [Beiträge und Tests](CONTRIBUTING.md)
 - [Hinweise zu Zugangsdaten](SECURITY.md)
 
-Bei einer neuen Home-Assistant- oder PatchMon-Version muss die Kompatibilität geprüft werden. Der Marketplace verteilt von diesem Projekt veröffentlichte Updates; er prüft keine PatchMon-API-Kompatibilität. Der mitgelieferte Testworkflow prüft den bekannten Stand 2026.11.0 bei Änderungen, keine laufende automatische Prüfung neuer Hersteller-Releases.
+Bei einer neuen Home-Assistant- oder PatchMon-Version muss die Kompatibilität geprüft werden. Der Marketplace verteilt von diesem Projekt veröffentlichte Updates; er prüft keine PatchMon-API-Kompatibilität. Der mitgelieferte Testworkflow prüft die Stände 2026.11.0 und 2026.12.0 bei Änderungen, keine laufende automatische Prüfung neuer Hersteller-Releases.
 
 ## Lizenz
 

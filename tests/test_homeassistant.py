@@ -1,4 +1,4 @@
-"""Exercise actual HA 2026.11 loading, entities, actions, persistence and unload."""
+"""Exercise actual HA loading, entities, actions, persistence and unload."""
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -204,4 +204,91 @@ async def test_new_hosts_discovered_and_removed_hosts_unavailable(hass, api):
         for s in hass.states.async_all()
         if s.attributes.get("host_id") == HOST
     )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_missing_historical_run_reload_preserves_guard(hass, api):
+    from custom_components.patchmon.api import NotFoundError
+
+    entry = await add_entry(hass, api)
+    item = entry.runtime_data.planner.host_state(HOST)
+    item["guard"] = {"state": "submitted", "run_id": "missing"}
+    item["enabled"] = True
+    await entry.runtime_data.store.async_save(entry.runtime_data.planner.state)
+    api.request.side_effect = NotFoundError("404")
+    with patch("custom_components.patchmon.PatchMonClient", return_value=api):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.planner.state[HOST]["guard"]["run_id"] == "missing"
+    assert entry.runtime_data.planner.state[HOST]["last_status"] == "not_found"
+    assert all(c.args[0] == "GET" for c in api.request.call_args_list)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_connection_failure_and_recovery(hass, api):
+    entry = await add_entry(hass, api)
+    hosts = api.hosts.return_value
+    api.hosts.side_effect = PatchMonError("connection failed")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.last_update_success
+    assert all(
+        s.state == "unavailable"
+        for s in hass.states.async_all()
+        if s.attributes.get("host_id") == HOST
+    )
+    api.hosts.side_effect = None
+    api.hosts.return_value = hosts
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert entry.runtime_data.last_update_success
+    assert any(
+        s.state == "4" for s in hass.states.async_all() if s.name == "Paperless Updates"
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_reconfigure_credentials_keeps_device_and_entities(hass, api):
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    entry = await add_entry(hass, api)
+    before = {
+        e.entity_id: e.unique_id
+        for e in er.async_get(hass).entities.values()
+        if e.config_entry_id == entry.entry_id
+    }
+    devices_before = {
+        d.id
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    }
+    with (
+        patch(
+            "custom_components.patchmon.config_flow.PatchMonClient", return_value=api
+        ),
+        patch("custom_components.patchmon.PatchMonClient", return_value=api),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            "patchmon",
+            context={"source": "reconfigure", "entry_id": entry.entry_id},
+            data={
+                "url": "https://patchmon.test",
+                "username": "newuser",
+                "password": "newpassword",
+                "verify_ssl": True,
+            },
+        )
+        assert result["type"] == "abort", result
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["username"] == "newuser"
+    assert before == {
+        e.entity_id: e.unique_id
+        for e in er.async_get(hass).entities.values()
+        if e.config_entry_id == entry.entry_id
+    }
+    assert devices_before == {
+        d.id
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    }
     assert await hass.config_entries.async_unload(entry.entry_id)
