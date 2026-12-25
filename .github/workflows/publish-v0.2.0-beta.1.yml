@@ -1,0 +1,83 @@
+name: Publish stable rollback and beta releases
+on:
+  push:
+    branches:
+      - release/publish-v0.2.0-beta.1
+    paths:
+      - .github/workflows/publish-v0.2.0-beta.1.yml
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      STABLE_SHA: 3360a534ec5ed6f751c6684aa420e265cbacbea0
+      BETA_SHA: 5046959cc5ea7323a6c4e586cd76ef0cd5e6c188
+      TEST_RUN: '51761736160'
+    steps:
+      - name: Validate immutable source versions and successful beta CI
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GH_REPO" = jrwhassio/ha-patchmon
+          verify_manifest() {
+            local sha="$1" expected="$2"
+            actual="$(gh api "repos/$GH_REPO/contents/custom_components/patchmon/manifest.json?ref=$sha" --jq .content | base64 -d | jq -r .version)"
+            test "$actual" = "$expected"
+          }
+          verify_manifest "$STABLE_SHA" 0.1.1
+          verify_manifest "$BETA_SHA" 0.2.0-beta.1
+          for i in {1..45}; do
+            result="$(gh api "repos/$GH_REPO/actions/runs/$TEST_RUN")"
+            test "$(jq -r .head_sha <<< "$result")" = "$BETA_SHA"
+            if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for the exact beta CI run."
+          exit 1
+      - name: Publish immutable stable and prerelease tags
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ensure_release() {
+            local tag="$1" sha="$2" pre="$3" title="$4" notes="$5"
+            local ref release
+            if ref="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>/dev/null)"; then
+              test "$(jq -r .object.type <<< "$ref")" = commit
+              test "$(jq -r .object.sha <<< "$ref")" = "$sha"
+            fi
+            if release="$(gh api "repos/$GH_REPO/releases/tags/$tag" 2>/dev/null)"; then
+              test "$(jq -r .draft <<< "$release")" = false
+              test "$(jq -r .prerelease <<< "$release")" = "$pre"
+            elif [[ "$pre" == true ]]; then
+              gh release create "$tag" --target "$sha" --title "$title" --notes "$notes" --prerelease --latest=false
+            else
+              gh release create "$tag" --target "$sha" --title "$title" --notes "$notes" --latest
+            fi
+            ref="$(gh api "repos/$GH_REPO/git/ref/tags/$tag")"
+            test "$(jq -r .object.sha <<< "$ref")" = "$sha"
+            release="$(gh api "repos/$GH_REPO/releases/tags/$tag")"
+            test "$(jq -r .draft <<< "$release")" = false
+            test "$(jq -r .prerelease <<< "$release")" = "$pre"
+          }
+          stable_notes="$(cat <<'EOF'
+          Stable rollback release of the original 0.1.1 integration, preserving the existing code.
+          
+          HACS: select v0.1.1 via Redownload / version selection, then restart Home Assistant. Before downgrading, create an HA backup, disable automatic patching and verify that no patch job is running. Keep the existing integration configuration; verify legacy schedules before enabling automatic patching again.
+          EOF
+          )"
+          beta_notes="$(cat <<'EOF'
+          Public beta for the V0.2 roadmap. Adds weekly maintenance schedules, security-update policies (immediately or next maintenance window), scheduling/status improvements and rollback protection for weekly plans.
+          
+          Verified by the automated Home Assistant 2026.11 and 2026.12 test matrix. Live patch execution against an actual PatchMon server/agent still requires validation. Enable pre-releases in HACS to receive this update. Back up HA and test on a non-production system first. Disable automation and verify active jobs before downgrading to v0.1.1.
+          EOF
+          )"
+          ensure_release v0.1.1 "$STABLE_SHA" false "PatchMon Community v0.1.1 (stable)" "$stable_notes"
+          ensure_release v0.2.0-beta.1 "$BETA_SHA" true "PatchMon Community v0.2.0-beta.1" "$beta_notes"
