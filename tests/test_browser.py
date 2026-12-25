@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(
 
 
 async def test_device_page_in_chromium(tmp_path):
+    from homeassistant.components.http.config import async_get_and_load_store
     from playwright.async_api import async_playwright, expect
 
     # Only the disposable lab binds to loopback; no production host is contacted.
@@ -75,6 +76,11 @@ async def test_device_page_in_chromium(tmp_path):
         entry = await add_entry(hass, api)
         await hass.async_start()
         await hass.async_block_till_done()
+        # HA 2026.12 stages its HTTP YAML migration as a trial. Confirm only the
+        # disposable loopback listener in the lab before opening the device page.
+        http_store = await async_get_and_load_store(hass)
+        if http_store.pending is not None:
+            await http_store.async_promote_pending()
         device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
         planner = entry.runtime_data.planner
 
@@ -122,6 +128,7 @@ async def test_device_page_in_chromium(tmp_path):
                 await expect(friday).to_be_visible()
                 assert await device_page.locator("hui-select-entity-row").count() >= 2
                 assert await device_page.locator("hui-text-entity-row").count() >= 2
+                print("Chromium: actual HA device page and native plan controls visible")
                 await monday.locator("ha-switch").click()
                 await until(lambda: planner.host_state(HOST).get("draft", {}).get("weekdays") == [0])
                 await friday.locator("ha-switch").click()
