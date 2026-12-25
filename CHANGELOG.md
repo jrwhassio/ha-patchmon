@@ -1,5 +1,13 @@
 # Versionshinweise
 
+## 0.2.0-beta.2 – Geräteoberfläche
+
+- Native HA-Konfiguration direkt je Server: Planungsart (Wochenplan, täglich, Verzögerung), Uhrzeit, sieben Wochentage, Zeitzone, Sicherheitsstrategie und Verzögerung.
+- Lokaler persistenter Entwurf, explizite Übernahme und Verwerfen, Planstatus mit Fehlerhinweisen. Änderungen deaktivieren Autopatch; kein Patchauftrag durch Übernahme. Aktive/geplante Aufträge verhindern die Übernahme.
+- Schreibfehler und unvollständige PatchMon-Richtlinienänderungen sperren neue Aufträge bis zur erfolgreichen erneuten Übernahme. Bestehende Auftragssperren werden nicht entfernt.
+- Bestehende Geräte/Entitäten und die Aktionen bleiben erhalten. Die bisherige Patchstart-Textentität bearbeitet nun einen Entwurf; eine Übernahme ist erforderlich. Keine automatische Dashboard-Änderung.
+- Rollback zu beta.1 oder 0.1.1 bleibt möglich. Reale PatchMon-/Agent-Praxisabnahme und verifizierte Neustartsteuerung weiter offen.
+
 ## 0.2.0-beta.1 – Testversion
 
 - Wochenplan mit Wochentagen und IANA-Zeitzone, Vorschauprüfung vor Auftragserstellung.

@@ -1,0 +1,24 @@
+# Optionale manuelle Lovelace-Karte. Eigene Entitäts-IDs einsetzen.
+# Die Geräteoberfläche bietet dieselben Funktionen ohne YAML.
+type: entities
+title: PatchMon – Planung (Server)
+show_header_toggle: false
+entities:
+  - sensor.paperless_planstatus
+  - sensor.paperless_geplanter_patchstart
+  - select.paperless_planungsart_entwurf
+  - text.paperless_patchstart_hh_mm_entwurf
+  - switch.paperless_wochenplan_montag_entwurf
+  - switch.paperless_wochenplan_dienstag_entwurf
+  - switch.paperless_wochenplan_mittwoch_entwurf
+  - switch.paperless_wochenplan_donnerstag_entwurf
+  - switch.paperless_wochenplan_freitag_entwurf
+  - switch.paperless_wochenplan_samstag_entwurf
+  - switch.paperless_wochenplan_sonntag_entwurf
+  - text.paperless_zeitzone_wochenplan_entwurf
+  - select.paperless_sicherheitsupdates_entwurf
+  - number.paperless_verzogerung_entwurf
+  - entity: button.paperless_patchplan_ubernehmen
+    name: Patchplan übernehmen
+  - button.paperless_entwurf_verwerfen
+  - switch.paperless_automatisch_patchauftrag_erstellen

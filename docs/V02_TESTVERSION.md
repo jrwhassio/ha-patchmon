@@ -1,4 +1,4 @@
-# V0.2.0-beta.1 – Testversion
+# V0.2.0-beta.2 – Testversion
 
 Diese Vorabversion ist für eine getrennte HA-Testinstallation bestimmt. V0.1.1 bleibt die produktive Basis. Keine produktive Ausführung ohne Abnahme.
 
@@ -16,8 +16,8 @@ PatchMon 2.1.8: [Trigger und Preview](https://github.com/PatchMon/PatchMon/blob/
 ## Einrichtung
 
 1. Backup der HA-Testinstallation erstellen. Installationsdateien aus diesem Entwicklungsbranch übernehmen und HA neu starten. Bestehende Gerätezuordnungen und gespeicherte Sperren werden beibehalten.
-2. In Entwicklerwerkzeuge → Aktionen `patchmon.configure_weekly` auswählen. Beispiel: [Wochenplan](../examples/wochenplan.yaml). Wochentage 0–6 (Montag–Sonntag), lokale Uhrzeit und IANA-Zeitzone angeben. Sicherheitsregel window (Standard) oder immediate.
-3. PatchMon-Richtlinie und nächsten Start in HA prüfen. Die Änderung deaktiviert die Automatik; diese erst bewusst nach Prüfung aktivieren. Vorhandene Aufträge bleiben bestehen. Änderungen eines Wochenplans erfolgen erneut über configure_weekly, nicht über das alte tägliche Zeitfeld.
+2. In der Geräteoberfläche gemäß [Bedienung der Geräteoberfläche](V02_BEDIENUNG.md) konfigurieren. Alternativ in Entwicklerwerkzeuge → Aktionen `patchmon.configure_weekly` auswählen. Beispiel: [Wochenplan](../examples/wochenplan.yaml). Wochentage 0–6 (Montag–Sonntag), lokale Uhrzeit und IANA-Zeitzone angeben. Sicherheitsregel window (Standard) oder immediate.
+3. PatchMon-Richtlinie und nächsten Start in HA prüfen. Die Änderung deaktiviert die Automatik; diese erst bewusst nach Prüfung aktivieren. Vorhandene Aufträge bleiben bestehen. Änderungen über die Geräteoberfläche erzeugen einen lokalen Entwurf. Ein explizites Übernehmen ist erforderlich. Alternativ configure_weekly verwenden.
 4. [Serverkarte](../examples/serverkarte.yaml) mit eigenen Entity-IDs als manuelle Karte hinzufügen.
 5. [Alarm-Blueprint](../blueprints/automation/patchmon_status.yaml) importieren; je Host eigenen Input-Boolean-Helfer als Alarmmerker anlegen. Alarm- und Entwarnungsaktionen frei wählen. Fehlzustände werden pro gesetztem Merker einmal gemeldet; kurze unbekannte/nicht verfügbare Zustände lösen nach 10 Minuten aus. Ein HA-Neustart startet die Wartezeit erneut.
 
@@ -25,4 +25,4 @@ PatchMon 2.1.8: [Trigger und Preview](https://github.com/PatchMon/PatchMon/blob/
 
 Automatisierte Tests (Planner, API und HA-Testinstanz mit simulierter PatchMon-Gegenseite) und realer isolierter PatchMon-/Agent-Test sind getrennte Nachweise. Insbesondere Paketabhängigkeiten, eingeschränkte Rolle, tatsächliche HA-Oberfläche, Alarmzustellung, Sommerzeit und Rückfall auf V0.1.1 prüfen. Beim Rücksprung werden Wochenregeln nicht von 0.1.1 interpretiert: Die aktuelle Testversion speichert sie separat und hält die alten Felder für die Automatik ausgeschaltet. Bestehende Auftragssperren bleiben erhalten. Vor einem Rücksprung dennoch alle Automatikschalter ausschalten, aktive und geplante PatchMon-Aufträge prüfen, HA sichern, in HACS V0.1.1 auswählen und HA neu starten. Für Server mit Wochenplan muss in V0.1.1 eine tägliche Planung ausdrücklich neu gesetzt werden, bevor die Automatik wieder aktiviert wird. Ein bestehender täglicher Plan bleibt unverändert. Keine Integration löschen und keine gespeicherten Sperren ungeprüft zurücksetzen.
 
-Lokaler Teststand 25.12.2026: 19 neue unabhängige Unit-/Funktionsfälle bestanden (Python 3.12, simulierte API und echte Kalenderlogik); Syntaxprüfung bestanden. Vollständige HA-Testmatrix in GitHub Actions vorgesehen. Kein echter PatchMon-Agentlauf lokal.
+Automatisierte Testnachweise siehe [GitHub Actions](https://github.com/jrwhassio/ha-patchmon/actions). Die neue Oberfläche wird über native HA-Entitäten und deren Aktionen in HA-Core-Testinstanzen geprüft. Kein echter PatchMon-Agentlauf lokal.

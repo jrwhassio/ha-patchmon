@@ -1,6 +1,6 @@
 # Roadmap V0.2 – PatchMon Community für Home Assistant
 
-Stand: 25.12.2026 · Zielversion: 0.2.0 · Status: geplant, Umsetzung und Abnahme offen.
+Stand: 25.12.2026 · Zielversion: 0.2.0 · Status: beta.2 in Entwicklung; produktive Praxisabnahme offen.
 
 ## Ziel und Ausgangspunkt
 
@@ -19,7 +19,7 @@ Bereits vorhanden und zu erhalten:
 
 ## Priorisierter Umfang
 
-P1 = Voraussetzung für die Freigabe, P2 = geplanter Funktionsumfang, P3 = technische Prüfung oder späterer Ausbau. Alle folgenden Aufgaben sind offen.
+P1 = Voraussetzung für die Freigabe, P2 = geplanter Funktionsumfang, P3 = technische Prüfung oder späterer Ausbau. Die Tabelle bleibt die verbindliche Roadmap; Testnachweise und Praxisabnahme werden getrennt geführt.
 
 | ID | Priorität | Aufgabe | Ergebnis / Abnahmekriterium | Voraussetzung |
 |---|---|---|---|---|
@@ -33,6 +33,7 @@ P1 = Voraussetzung für die Freigabe, P2 = geplanter Funktionsumfang, P3 = techn
 | V02-08 | P1 | Migration und Regression absichern | Upgrade von 0.1.1 erhält Geräte-/Entitätszuordnungen, Pläne, Opt-in und Sperren. Neue Einstellungen erhalten dokumentierte kompatible Standardwerte. Reload, Verbindungsfehler, 401/403/404, Neustart und parallele Aufrufe sind geprüft. | V02-01 bis V02-04 |
 | V02-09 | P1 | Dokumentation und Veröffentlichung vorbereiten | README, Anleitung, Aktionen, Übersetzungen und Changelog stimmen überein. Alte Versions-/Testangaben werden bereinigt, tatsächliche Testergebnisse getrennt dokumentiert. Version 0.2.0 und Release erst nach Abnahme. | Abgenommener Umfang |
 | V02-10 | P3 | Bedarfsgerechten Neustart technisch prüfen | Unterstützten Endpunkt, Rechte, Bedarfserkennung, Zeitplanung und Rückmeldung prüfen. Entscheidung dokumentieren; kein versprochener Reboot ohne bestätigte API-Unterstützung. | API-Prüfung, V02-03 |
+| V02-12 | P2 | Native Oberfläche für alle Planungsparameter | Pro Server Planungsart, Uhrzeit, Tage, Zeitzone, Sicherheitsmodus, Verzögerung und Automatik über HA-Entitäten; Entwurf, Übernahme, Fehlerstatus und Rücksprungschutz. | V02-04, V02-08, V02-11 |
 | V02-11 | P2 | Sicherheitsupdates sofort oder im nächsten Wartungsfenster | Je Server ist die Sicherheitsupdate-Regel auswählbar: sofort nach Erkennung oder im nächsten zulässigen Wartungsfenster des Wochenplans. Updateklassifikation, selektive Ausführung und API-Unterstützung sind vor Umsetzung nachgewiesen. Unbekannte Klassifikation führt zu einem Prüfhinweis; keine stillschweigende Sofortausführung aller Updates. Aktive/geplante Aufträge und persistente Sperren werden berücksichtigt. | V02-02, V02-03, V02-04, API-Prüfung |
 
 ## Technische Entscheidungen vor dem Funktionsausbau

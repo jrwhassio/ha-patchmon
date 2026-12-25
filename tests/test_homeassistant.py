@@ -8,6 +8,7 @@ from homeassistant import loader
 from homeassistant.config_entries import ConfigEntries, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as entity_reg
 
 from custom_components.patchmon.api import PatchMonError
 
@@ -88,7 +89,9 @@ async def add_entry(hass, api):
 async def test_load_entities_schedule_patch_and_reload(hass, api):
     entry = await add_entry(hass, api)
     states = hass.states.async_all()
-    assert len([s for s in states if s.attributes.get("host_id") == HOST]) == 26
+    assert len([e for e in entity_reg.async_entries_for_config_entry(
+        entity_reg.async_get(hass), entry.entry_id
+    ) if not e.disabled_by and hass.states.get(e.entity_id)]) == 26
     update_sensor = next(
         s
         for s in states
@@ -323,7 +326,9 @@ async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api
     assert not planner.host_state(HOST)["enabled"]
     assert "plan" not in planner.host_state(HOST)
     assert planner.host_state(HOST)["weekly_plan"]["weekdays"] == [0, 4]
-    assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 26
+    assert len([e for e in entity_reg.async_entries_for_config_entry(
+        entity_reg.async_get(hass), entry.entry_id
+    ) if not e.disabled_by and hass.states.get(e.entity_id)]) == 26
 
 
 async def test_immediate_security_action_creates_selective_run(hass, api):
@@ -379,7 +384,7 @@ async def test_native_device_editor_weekly_and_reload(hass, api):
     def entity(suffix):
         return next(
             s.entity_id for s in hass.states.async_all()
-            if s.attributes.get("host_id") == HOST and s.name == f"Paperless {suffix}"
+            if s.name == f"Paperless {suffix}"
         )
 
     async def call(domain, service, suffix, **data):
@@ -446,7 +451,7 @@ async def test_native_mode_delay_and_validation(hass, api):
     def entity(suffix):
         return next(
             s.entity_id for s in hass.states.async_all()
-            if s.attributes.get("host_id") == HOST and s.name == f"Paperless {suffix}"
+            if s.name == f"Paperless {suffix}"
         )
 
     async def call(domain, service, suffix, **data):

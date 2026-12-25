@@ -1,5 +1,7 @@
 # PatchMon für Home Assistant
 
+> Für V0.2.0-beta.2 gilt die aktualisierte [Bedienungsanleitung für die Geräteoberfläche](V02_BEDIENUNG.md). Die folgenden historischen Informationen beschreiben V0.1.0; insbesondere wird das Zeitfeld in beta.2 erst nach **Patchplan übernehmen** wirksam.
+
 Version **0.1.0** · Zielsystem **Home Assistant 2026.11** · API-Vertrag **PatchMon 2.1.8**
 
 Eigene Integration mit Einrichtung über die HA-Oberfläche. Sie überwacht Server und Paketupdates, legt PatchMon-Richtlinien an und erstellt dazu Patchaufträge. Alle Aufträge werden durch PatchMon und dessen Agenten ausgeführt. SSH und MQTT sind dafür nicht erforderlich.

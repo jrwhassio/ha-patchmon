@@ -31,13 +31,16 @@ class PatchMonAutoSwitch(PatchMonEntity, SwitchEntity):
         return automation_enabled(self.item)
 
     async def async_turn_on(self, **kwargs):
-        await self.coordinator.planner.set_enabled(self.host_id, True)
-        self.async_write_ha_state()
+        try:
+            await self.coordinator.planner.set_enabled(self.host_id, True)
+        except PatchMonError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.coordinator.async_update_listeners()
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs):
         await self.coordinator.planner.set_enabled(self.host_id, False)
-        self.async_write_ha_state()
+        self.coordinator.async_update_listeners()
 
 
 class PatchMonWeekday(PatchMonEditorEntity, SwitchEntity):
