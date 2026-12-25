@@ -1,0 +1,74 @@
+name: Publish tested beta.2 release
+on:
+  push:
+    branches:
+      - release/publish-v0.2.0-beta.2
+    paths:
+      - .github/workflows/publish-v0.2.0-beta.2.yml
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BETA_SHA: 09f50bc10209780e138c6bf6c8e80f43875ceb7f
+      TEST_RUN: '51766082376'
+    steps:
+      - name: Validate source and wait for the full CI matrix
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GH_REPO" = jrwhassio/ha-patchmon
+          test "$(gh api "repos/$GH_REPO/contents/custom_components/patchmon/manifest.json?ref=$BETA_SHA" --jq .content | base64 -d | jq -r .version)" = 0.2.0-beta.2
+          for i in {1..70}; do
+            result="$(gh api "repos/$GH_REPO/actions/runs/$TEST_RUN")"
+            test "$(jq -r .head_sha <<< "$result")" = "$BETA_SHA"
+            if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for all tests"
+          exit 1
+      - name: Publish only the beta, preserve rollback releases
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.1.1
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v0.1.1" --jq .object.sha)" = 3360a534ec5ed6f751c6684aa420e265cbacbea0
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v0.2.0-beta.1" --jq .object.sha)" = 5046959cc5ea7323a6c4e586cd76ef0cd5e6c188
+          tag=v0.2.0-beta.2
+          if ref="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>/dev/null)"; then
+            test "$(jq -r .object.type <<< "$ref")" = commit
+            test "$(jq -r .object.sha <<< "$ref")" = "$BETA_SHA"
+          fi
+          if ! gh api "repos/$GH_REPO/releases/tags/$tag" >/dev/null 2>&1; then
+            notes="$(cat <<'EOF'
+          ## Native Home Assistant device editor
+          
+          Configure the weekly schedule, days, start time, timezone, security policy, daily plan, or delay directly on each PatchMon device's Configuration section. No developer tools or IDs required.
+          
+          Plan changes are saved as a persistent local draft. Apply explicitly to write the PatchMon policy; automatic patching is disabled by editing and is not re-enabled by applying or discarding. Active/scheduled jobs prevent applying. The existing patch-start text entity retains its ID but now edits a draft. The previous actions remain available.
+          
+          ## Tests and release status
+          
+          Automated HA 2026.11.0 / 2026.12.0 tests, Ruff and isolated Chromium frontend check passed. The PatchMon API in the tests is simulated; actual isolated PatchMon agent/package execution remains to be validated. No production deployment.
+          
+          [German setup and rollback guide](https://github.com/jrwhassio/ha-patchmon/blob/v0.2.0-beta.2/docs/V02_BEDIENUNG.md)
+          [CI test results](https://github.com/jrwhassio/ha-patchmon/actions/runs/51766082376)
+          
+          v0.1.1 remains Latest (stable); v0.2.0-beta.1 also remains available. Back up HA and switch off automatic patching before installing or rolling back. Check any active/scheduled PatchMon jobs separately.
+          EOF
+            )"
+            gh release create "$tag" --target "$BETA_SHA" --title "PatchMon Community v0.2.0-beta.2" --notes "$notes" --prerelease --latest=false
+          fi
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$BETA_SHA"
+          release="$(gh api "repos/$GH_REPO/releases/tags/$tag")"
+          test "$(jq -r .prerelease <<< "$release")" = true
+          test "$(jq -r .draft <<< "$release")" = false
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.1.1
