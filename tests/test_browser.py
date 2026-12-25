@@ -103,10 +103,14 @@ async def test_device_page_in_chromium(tmp_path):
                 }]},
             )
             page = await ctx.new_page()
+            page.on("pageerror", lambda error: print(f"Frontend JavaScript error: {error}"))
+            page.on("response", lambda response: print(
+                f"Frontend HTTP {response.status}: {response.url.split(chr(63))[0]}"
+            ) if response.status >= 400 and response.url.startswith(url) else None)
             try:
                 await page.goto(f"{url}/config/devices/device/{device.id}", timeout=90000)
                 device_page = page.locator("ha-config-device-page")
-                await expect(device_page).to_be_visible(timeout=90000)
+                await expect(device_page).to_be_visible(timeout=45000)
                 # The actual HA standard frontend, not a mock HTML representation.
                 monday = device_page.locator("hui-toggle-entity-row").filter(
                     has_text="Wochenplan Montag (Entwurf)"
@@ -136,6 +140,7 @@ async def test_device_page_in_chromium(tmp_path):
                 await expect(device_page.get_by_text("Übernommen", exact=True)).to_be_visible()
                 print("Chromium: native weekday controls and apply button verified")
             finally:
+                print(f"Browser final path: {page.url.split(chr(63))[0]}")
                 await page.screenshot(path="patchmon-browser-test.png", full_page=True)
                 await browser.close()
     finally:
