@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 from custom_components.patchmon.api import NotFoundError, PatchMonError
-from custom_components.patchmon.engine import Planner
+from custom_components.patchmon.engine import (
+    Planner,
+    automation_enabled,
+    effective_plan,
+)
 
 HOST = "1e82d972-2159-475a-bb7d-1b2f57294d27"
 POLICY = "878a73d9-05c5-4273-9889-a02d3d244139"
@@ -307,3 +311,109 @@ async def test_other_run_errors_still_propagate(context):
     with pytest.raises(PatchMonError, match="server error"):
         await planner.observe({HOST: host}, [])
     assert planner.state[HOST]["guard"]
+
+
+async def test_staged_changes_disable_auto_without_remote_writes(context):
+    planner, api, _, _, saved = context
+    await planner.set_enabled(HOST, True)
+    await planner.stage_plan(HOST, "mode", "weekly", "Europe/Berlin")
+    await asyncio.gather(
+        planner.stage_plan(HOST, "weekday_0", True, "Europe/Berlin"),
+        planner.stage_plan(HOST, "weekday_4", True, "Europe/Berlin"),
+    )
+    item = planner.host_state(HOST)
+    assert item["draft"]["weekdays"] == [0, 4]
+    assert item["plan"]["fixed_time"] == "03:00"
+    assert not automation_enabled(item)
+    assert not saved[-1][HOST]["enabled"]
+    with pytest.raises(PatchMonError, match="Planänderung"):
+        await planner.set_enabled(HOST, True)
+    with pytest.raises(PatchMonError, match="Planänderung"):
+        await planner.queue(HOST)
+    assert await planner.queue(HOST, automatic=True) is None
+    api.request.assert_not_called()
+    await planner.discard_draft(HOST)
+    assert "draft" not in item
+    assert not automation_enabled(item)
+    assert effective_plan(item)["fixed_time"] == "03:00"
+
+
+async def test_apply_weekly_and_convert_to_daily(context):
+    planner, api, *_ = context
+    await planner.stage_plan(HOST, "mode", "weekly", "Europe/Berlin")
+    await planner.stage_plan(HOST, "weekday_4", True, "Europe/Berlin")
+    await planner.stage_plan(HOST, "security_mode", "immediate", "Europe/Berlin")
+    plan = await planner.apply_draft(HOST, "Europe/Berlin")
+    item = planner.host_state(HOST)
+    assert plan["weekdays"] == [4]
+    assert "plan" not in item and not item["enabled"]
+    assert item["weekly_plan"]["security_mode"] == "immediate"
+    assert not automation_enabled(item)
+    await planner.stage_plan(HOST, "mode", "daily", "Europe/Berlin")
+    plan = await planner.apply_draft(HOST, "Europe/Berlin")
+    assert "weekly_plan" not in item and "weekly_enabled" not in item
+    assert "weekdays" not in plan and "security_mode" not in plan
+    assert not item["enabled"]
+    assert not any(c.args[1] == "/patching/trigger" for c in api.request.call_args_list)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("fixed_time", "24:00"), ("timezone", "Not/AZone"),
+     ("delay_minutes", 1.5), ("mode", "invalid"), ("weekday_7", True)],
+)
+async def test_invalid_editor_value_rejected(context, field, value):
+    planner, api, *_ = context
+    with pytest.raises(PatchMonError):
+        await planner.stage_plan(HOST, field, value, "Europe/Berlin")
+    assert "draft" not in planner.host_state(HOST)
+    api.request.assert_not_called()
+
+
+async def test_apply_refuses_active_run_and_preserves_guard(context):
+    planner, api, *_ = context
+    item = planner.host_state(HOST)
+    item["guard"] = {"state": "submitted", "run_id": RUN}
+    await planner.stage_plan(HOST, "fixed_time", "04:00", "Europe/Berlin")
+    api.active_runs.return_value = [{"host_id": HOST, "status": "scheduled"}]
+    with pytest.raises(PatchMonError, match="Aktiver/geplanter"):
+        await planner.apply_draft(HOST, "Europe/Berlin")
+    assert item["guard"]["run_id"] == RUN
+    assert item["draft"]["fixed_time"] == "04:00"
+    assert item["plan"]["fixed_time"] == "03:00"
+    api.request.assert_not_called()
+
+
+async def test_partial_policy_failure_keeps_review_after_discard_and_reload(context):
+    planner, api, _, _, saved = context
+    await planner.stage_plan(HOST, "fixed_time", "04:00", "Europe/Berlin")
+    api.request.side_effect = [{"id": POLICY}, PatchMonError("assignment failed")]
+    with pytest.raises(PatchMonError, match="assignment failed"):
+        await planner.apply_draft(HOST, "Europe/Berlin")
+    item = planner.host_state(HOST)
+    assert item["plan_needs_review"]
+    assert item["draft"]["fixed_time"] == "04:00"
+    assert saved[-1][HOST]["plan_needs_review"]
+    await planner.discard_draft(HOST)
+    restored = Planner(api, "entry", deepcopy(saved[-1]), planner.save)
+    assert not automation_enabled(restored.host_state(HOST))
+    with pytest.raises(PatchMonError, match="Planänderung"):
+        await restored.queue(HOST)
+    with pytest.raises(PatchMonError, match="Planänderung"):
+        await restored.set_enabled(HOST, True)
+    api.request.side_effect = [{"id": POLICY}, {"id": "assignment"}]
+    await restored.apply_draft(HOST, "Europe/Berlin")
+    assert not restored.host_state(HOST).get("plan_needs_review")
+    assert restored.host_state(HOST)["plan"]["fixed_time"] == "03:00"
+
+
+async def test_failed_apply_final_save_does_not_allow_queue(context):
+    planner, api, *_ = context
+    await planner.stage_plan(HOST, "fixed_time", "04:00", "Europe/Berlin")
+    planner.save = AsyncMock(side_effect=[None, OSError("disk full")])
+    with pytest.raises(OSError):
+        await planner.apply_draft(HOST, "Europe/Berlin")
+    assert planner.host_state(HOST)["plan_needs_review"]
+    assert not automation_enabled(planner.host_state(HOST))
+    with pytest.raises(PatchMonError, match="Planänderung"):
+        await planner.queue(HOST)

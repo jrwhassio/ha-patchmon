@@ -7,6 +7,7 @@ import pytest
 from homeassistant import loader
 from homeassistant.config_entries import ConfigEntries, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.patchmon.api import PatchMonError
 
@@ -87,7 +88,7 @@ async def add_entry(hass, api):
 async def test_load_entities_schedule_patch_and_reload(hass, api):
     entry = await add_entry(hass, api)
     states = hass.states.async_all()
-    assert len([s for s in states if s.attributes.get("host_id") == HOST]) == 12
+    assert len([s for s in states if s.attributes.get("host_id") == HOST]) == 26
     update_sensor = next(
         s
         for s in states
@@ -301,6 +302,7 @@ async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api
         {"id": "assignment"},
     ]
     planner = entry.runtime_data.planner
+    planner.host_state(HOST)["plan"] = {"policy_id": "old", "fixed_time": "03:00"}
     await planner.set_enabled(HOST, True)
     response = await hass.services.async_call(
         "patchmon",
@@ -321,7 +323,7 @@ async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api
     assert not planner.host_state(HOST)["enabled"]
     assert "plan" not in planner.host_state(HOST)
     assert planner.host_state(HOST)["weekly_plan"]["weekdays"] == [0, 4]
-    assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 12
+    assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 26
 
 
 async def test_immediate_security_action_creates_selective_run(hass, api):
@@ -367,4 +369,105 @@ async def test_immediate_security_action_creates_selective_run(hass, api):
     )
     assert result["patch_run_id"] == "security-run"
     assert client.host_state(HOST)["guard"]["patch_type"] == "patch_package"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_native_device_editor_weekly_and_reload(hass, api):
+    entry = await add_entry(hass, api)
+    planner = entry.runtime_data.planner
+
+    def entity(suffix):
+        return next(
+            s.entity_id for s in hass.states.async_all()
+            if s.attributes.get("host_id") == HOST and s.name == f"Paperless {suffix}"
+        )
+
+    async def call(domain, service, suffix, **data):
+        await hass.services.async_call(
+            domain, service, {"entity_id": entity(suffix), **data}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    def state(suffix):
+        return hass.states.get(entity(suffix)).state
+
+    assert state("Planungsart (Entwurf)") == "Wochenplan"
+    assert state("Planstatus") == "Kein Plan"
+    await call("text", "set_value", "Patchstart HH:MM (Entwurf)", value="23:15")
+    await call("switch", "turn_on", "Wochenplan Montag (Entwurf)")
+    await call("switch", "turn_on", "Wochenplan Freitag (Entwurf)")
+    await call("text", "set_value", "Zeitzone Wochenplan (Entwurf)", value="Europe/Berlin")
+    await call(
+        "select", "select_option", "Sicherheitsupdates (Entwurf)",
+        option="Sofort (nur Sicherheitspakete)",
+    )
+    assert state("Planstatus") == "Entwurf – Übernahme erforderlich"
+    assert state("Wochenplan Montag (Entwurf)") == "on"
+    assert state("Automatisch Patchauftrag erstellen") == "off"
+    assert not planner.host_state(HOST).get("weekly_plan")
+    api.request.assert_not_called()
+    with pytest.raises(HomeAssistantError):
+        await call("switch", "turn_on", "Automatisch Patchauftrag erstellen")
+    with pytest.raises(HomeAssistantError):
+        await call("button", "press", "Patchauftrag erstellen")
+    api.request.assert_not_called()
+
+    # Real HA config-entry reload retains the local draft and entity IDs.
+    before = entity("Patchstart HH:MM (Entwurf)")
+    with patch("custom_components.patchmon.PatchMonClient", return_value=api):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    planner = entry.runtime_data.planner
+    assert entity("Patchstart HH:MM (Entwurf)") == before
+    assert state("Patchstart HH:MM (Entwurf)") == "23:15"
+    assert planner.host_state(HOST)["draft"]["weekdays"] == [0, 4]
+    api.request.side_effect = [{"id": "weekly-policy"}, {"id": "assignment"}]
+    await call("button", "press", "Patchplan übernehmen")
+    item = planner.host_state(HOST)
+    assert item["weekly_plan"]["weekdays"] == [0, 4]
+    assert item["weekly_plan"]["security_mode"] == "immediate"
+    assert not item["enabled"] and not item["weekly_enabled"]
+    assert "draft" not in item and "plan_needs_review" not in item
+    assert state("Planstatus") == "Übernommen"
+    assert state("Geplanter Patchstart") != "unknown"
+    assert len(api.request.call_args_list) == 2
+    assert all(c.args[1] != "/patching/trigger" for c in api.request.call_args_list)
+    await call("switch", "turn_off", "Wochenplan Freitag (Entwurf)")
+    assert state("Wochenplan Freitag (Entwurf)") == "off"
+    await call("button", "press", "Entwurf verwerfen")
+    assert state("Wochenplan Freitag (Entwurf)") == "on"
+    assert state("Automatisch Patchauftrag erstellen") == "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_native_mode_delay_and_validation(hass, api):
+    entry = await add_entry(hass, api)
+
+    def entity(suffix):
+        return next(
+            s.entity_id for s in hass.states.async_all()
+            if s.attributes.get("host_id") == HOST and s.name == f"Paperless {suffix}"
+        )
+
+    async def call(domain, service, suffix, **data):
+        await hass.services.async_call(
+            domain, service, {"entity_id": entity(suffix), **data}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    # Empty week cannot be applied, even after explicitly saving a local draft.
+    await call("text", "set_value", "Patchstart HH:MM (Entwurf)", value="22:00")
+    with pytest.raises(HomeAssistantError):
+        await call("button", "press", "Patchplan übernehmen")
+    assert hass.states.get(entity("Planstatus")).state == "Entwurf fehlerhaft – prüfen"
+    api.request.assert_not_called()
+    await call("select", "select_option", "Planungsart (Entwurf)", option="Verzögerung")
+    await call("number", "set_value", "Verzögerung (Entwurf)", value=45)
+    assert hass.states.get(entity("Sicherheitsupdates (Entwurf)")).state == "unavailable"
+    api.request.side_effect = [{"id": "delayed-policy"}, {"id": "assignment"}]
+    await call("button", "press", "Patchplan übernehmen")
+    item = entry.runtime_data.planner.host_state(HOST)
+    assert item["plan"]["delay_minutes"] == 45
+    assert not item["enabled"]
+    assert item["plan"]["fixed_time"] is None
     assert await hass.config_entries.async_unload(entry.entry_id)

@@ -8,9 +8,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from .api import NotFoundError, PatchMonError
+from .plan_editor import (
+    TIME_PATTERN,
+    draft_settings,
+    edit_settings,
+    plan_arguments,
+)
 from .schedule import next_start, weekly_plan
-
-TIME_PATTERN = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
 
 
 def valid_host(value):
@@ -39,6 +43,8 @@ def effective_plan(item):
 
 
 def automation_enabled(item):
+    if item.get("draft") or item.get("plan_needs_review"):
+        return False
     if item.get("weekly_plan") and not item.get("plan"):
         return bool(item.get("weekly_enabled"))
     return bool(item.get("enabled"))
@@ -69,6 +75,12 @@ class Planner:
                 item["enabled"] = False
                 item["weekly_enabled"] = False
                 self.migrated = True
+            if (item.get("draft") or item.get("plan_needs_review")) and (
+                item.get("enabled") or item.get("weekly_enabled")
+            ):
+                item["enabled"] = False
+                item["weekly_enabled"] = False
+                self.migrated = True
 
     def host_state(self, host_id):
         return self.state.setdefault(host_id, {"enabled": False})
@@ -76,12 +88,22 @@ class Planner:
     async def set_enabled(self, host_id, enabled):
         async with self.lock:
             item = self.host_state(host_id)
+            if enabled and (item.get("draft") or item.get("plan_needs_review")):
+                raise PatchMonError("Planänderung zuerst übernehmen oder verwerfen")
+            if enabled and not effective_plan(item):
+                raise PatchMonError("Zuerst einen Patchplan übernehmen")
             if item.get("weekly_plan") and not item.get("plan"):
                 item["enabled"] = False
                 item["weekly_enabled"] = enabled
             else:
                 item["enabled"] = enabled
-            await self.save(self.state)
+            try:
+                await self.save(self.state)
+            except Exception:
+                # Failed opt-in cannot be permitted to run from memory.
+                item["enabled"] = False
+                item["weekly_enabled"] = False
+                raise
 
     async def reset_guard(self, host_id):
         async with self.lock:
@@ -96,9 +118,62 @@ class Planner:
             item.pop("reconciled", None)
             await self.save(self.state)
 
+    async def stage_plan(self, host_id, field, value, default_timezone):
+        """Edit persistent local settings; never write a policy or trigger a job."""
+        host_id = valid_host(host_id)
+        async with self.lock:
+            item = self.host_state(host_id)
+            current = draft_settings(item, effective_plan(item), default_timezone)
+            updated = edit_settings(current, field, value)
+            if updated == current and (item.get("draft") or effective_plan(item)):
+                return
+            item["draft"] = updated
+            item["enabled"] = False
+            item["weekly_enabled"] = False
+            item.pop("draft_error", None)
+            await self.save(self.state)
+
+    async def discard_draft(self, host_id):
+        """Discard local edits without re-enabling automatic patching."""
+        async with self.lock:
+            item = self.host_state(valid_host(host_id))
+            item.pop("draft", None)
+            item.pop("draft_error", None)
+            await self.save(self.state)
+
+    async def apply_draft(self, host_id, default_timezone):
+        host_id = valid_host(host_id)
+        async with self.lock:
+            item = self.host_state(host_id)
+            if not item.get("draft") and not item.get("plan_needs_review"):
+                raise PatchMonError("Keine ausstehenden Planänderungen")
+            try:
+                args = plan_arguments(
+                    draft_settings(item, effective_plan(item), default_timezone)
+                )
+                return await self._configure_locked(
+                    host_id, **args, allow_weekly_reset=True,
+                )
+            except PatchMonError as err:
+                item["draft_error"] = str(err)
+                await self.save(self.state)
+                raise
+
     async def configure(
         self, host_id, *, fixed_time=None, delay_minutes=None,
         weekdays=None, timezone=None, security_mode="window",
+    ):
+        """Keep legacy actions available, with the same safe apply semantics."""
+        async with self.lock:
+            return await self._configure_locked(
+                host_id, fixed_time=fixed_time, delay_minutes=delay_minutes,
+                weekdays=weekdays, timezone=timezone, security_mode=security_mode,
+            )
+
+    async def _configure_locked(
+        self, host_id, *, fixed_time=None, delay_minutes=None,
+        weekdays=None, timezone=None, security_mode="window",
+        allow_weekly_reset=False,
     ):
         host_id = valid_host(host_id)
         if (fixed_time is None) == (delay_minutes is None):
@@ -118,97 +193,115 @@ class Planner:
             weekly = weekly_plan(weekdays, timezone, security_mode)
         elif timezone is not None or security_mode != "window":
             raise PatchMonError("Security timing requires a weekly plan")
-        async with self.lock:
-            item = self.host_state(host_id)
-            if weekly is None and item.get("weekly_plan"):
-                raise PatchMonError("Use configure_weekly to change an existing weekly plan")
-            if weekly is not None:
-                # Disable automatic submission before changing any remote policy.
-                item["enabled"] = False
-                item["weekly_enabled"] = False
-                await self.save(self.state)
-            if host_id not in await self.api.hosts():
-                raise PatchMonError("Host not found")
-            # Never alter a policy shared by hosts or overwrite another direct assignment.
-            name = f"Home Assistant {self.entry_id} {host_id}"
-            policies = await self.api.policies()
-            owned = [p for p in policies if p.get("name") == name]
-            if len(owned) > 1:
-                raise PatchMonError(
-                    "Duplicate HA policies found; resolve them in PatchMon"
-                )
-            assignments = {}
-            for policy in policies:
-                rows = await self.api.request(
-                    "GET", f"/patching/policies/{policy['id']}/assignments"
-                )
-                if not isinstance(rows, list):
-                    raise PatchMonError("Unexpected assignments response")
-                assignments[policy["id"]] = rows
-                if policy not in owned and any(
-                    a.get("target_type") == "host" and a.get("target_id") == host_id
-                    for a in rows
-                ):
-                    raise PatchMonError(
-                        "Host already has another direct policy. Remove that assignment in PatchMon first."
-                    )
-            if owned and any(
-                a.get("target_type") != "host" or a.get("target_id") != host_id
-                for a in assignments[owned[0]["id"]]
-            ):
-                raise PatchMonError(
-                    "HA policy is shared; refusing to change its schedule"
-                )
-            body = {
-                "name": name,
-                "description": "Managed by Home Assistant. Start time only; no hard end time.",
-                "patch_delay_type": "fixed_time"
-                if fixed_time is not None
-                else "delayed",
-                "fixed_time_utc": fixed_time,
-                "delay_minutes": delay_minutes,
-            }
-            policy = await self.api.request(
-                "PUT" if owned else "POST",
-                f"/patching/policies/{owned[0]['id']}"
-                if owned
-                else "/patching/policies",
-                body,
+        item = self.host_state(host_id)
+        if weekly is None and item.get("weekly_plan") and not allow_weekly_reset:
+            raise PatchMonError("Use configure_weekly or the device editor to change a weekly plan")
+        if any(r.get("host_id") == host_id for r in await self.api.active_runs()):
+            raise PatchMonError("Aktiver/geplanter Patchauftrag: Planänderung später übernehmen")
+        # A partial remote policy write must never permit a subsequent unreviewed
+        # run against a potentially changed policy. Persist BEFORE the first write.
+        item["enabled"] = False
+        item["weekly_enabled"] = False
+        item["plan_needs_review"] = True
+        await self.save(self.state)
+        if host_id not in await self.api.hosts():
+            raise PatchMonError("Host not found")
+        # Never alter a policy shared by hosts or overwrite another direct assignment.
+        name = f"Home Assistant {self.entry_id} {host_id}"
+        policies = await self.api.policies()
+        owned = [p for p in policies if p.get("name") == name]
+        if len(owned) > 1:
+            raise PatchMonError(
+                "Duplicate HA policies found; resolve them in PatchMon"
             )
-            if not isinstance(policy, dict) or not policy.get("id"):
-                raise PatchMonError("Invalid policy write response; check PatchMon")
-            policy_id = policy["id"]
-            if not any(
+        assignments = {}
+        for policy in policies:
+            rows = await self.api.request(
+                "GET", f"/patching/policies/{policy['id']}/assignments"
+            )
+            if not isinstance(rows, list):
+                raise PatchMonError("Unexpected assignments response")
+            assignments[policy["id"]] = rows
+            if policy not in owned and any(
                 a.get("target_type") == "host" and a.get("target_id") == host_id
-                for a in assignments.get(policy_id, [])
+                for a in rows
             ):
-                await self.api.request(
-                    "POST",
-                    f"/patching/policies/{policy_id}/assignments",
-                    {"target_type": "host", "target_id": host_id},
+                raise PatchMonError(
+                    "Host already has another direct policy. Remove that assignment in PatchMon first."
                 )
-            plan = {
-                "policy_id": policy_id,
-                "fixed_time": fixed_time,
-                "delay_minutes": delay_minutes,
-                **(weekly or {}),
-            }
-            if weekly:
-                item.pop("plan", None)
-                item["weekly_plan"] = plan
-                item["weekly_enabled"] = False
-                item["enabled"] = False
-            else:
-                item["plan"] = plan
-            if not item.get("guard"):
-                item.pop("error", None)
+        if owned and any(
+            a.get("target_type") != "host" or a.get("target_id") != host_id
+            for a in assignments[owned[0]["id"]]
+        ):
+            raise PatchMonError(
+                "HA policy is shared; refusing to change its schedule"
+            )
+        body = {
+            "name": name,
+            "description": "Managed by Home Assistant. Start time only; no hard end time.",
+            "patch_delay_type": "fixed_time"
+            if fixed_time is not None
+            else "delayed",
+            "fixed_time_utc": fixed_time,
+            "delay_minutes": delay_minutes,
+        }
+        policy = await self.api.request(
+            "PUT" if owned else "POST",
+            f"/patching/policies/{owned[0]['id']}"
+            if owned
+            else "/patching/policies",
+            body,
+        )
+        if not isinstance(policy, dict) or not policy.get("id"):
+            raise PatchMonError("Invalid policy write response; check PatchMon")
+        policy_id = policy["id"]
+        if not any(
+            a.get("target_type") == "host" and a.get("target_id") == host_id
+            for a in assignments.get(policy_id, [])
+        ):
+            await self.api.request(
+                "POST",
+                f"/patching/policies/{policy_id}/assignments",
+                {"target_type": "host", "target_id": host_id},
+            )
+        plan = {
+            "policy_id": policy_id,
+            "fixed_time": fixed_time,
+            "delay_minutes": delay_minutes,
+            **(weekly or {}),
+        }
+        if weekly:
+            item.pop("plan", None)
+            item["weekly_plan"] = plan
+            item["weekly_enabled"] = False
+            item["enabled"] = False
+        else:
+            item["plan"] = plan
+            item.pop("weekly_plan", None)
+            item.pop("weekly_enabled", None)
+        if not item.get("guard"):
+            item.pop("error", None)
+        pending = item.pop("draft", None)
+        item.pop("draft_error", None)
+        item.pop("plan_needs_review", None)
+        try:
             await self.save(self.state)
-            return dict(plan)
+        except Exception:
+            item["plan_needs_review"] = True
+            if pending is not None:
+                item["draft"] = pending
+            raise
+        return dict(plan)
+
 
     async def queue(self, host_id, *, automatic=False):
         host_id = valid_host(host_id)
         async with self.lock:
             item = self.host_state(host_id)
+            if item.get("draft") or item.get("plan_needs_review"):
+                if automatic:
+                    return None
+                raise PatchMonError("Planänderung zuerst übernehmen oder verwerfen")
             if item.get("guard"):
                 raise PatchMonError(
                     "This update cycle was already submitted or has an uncertain result. Check PatchMon and reset the guard to retry."
