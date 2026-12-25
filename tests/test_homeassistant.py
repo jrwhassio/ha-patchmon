@@ -181,7 +181,7 @@ async def test_automatic_planning_opt_in(hass, api):
     coordinator.planner.queue.assert_not_called()
     await coordinator.planner.set_enabled(HOST, True)
     await coordinator.async_refresh()
-    coordinator.planner.queue.assert_awaited_once_with(HOST)
+    coordinator.planner.queue.assert_awaited_once_with(HOST, automatic=True)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -291,4 +291,80 @@ async def test_reconfigure_credentials_keeps_device_and_entities(hass, api):
         d.id
         for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     }
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api):
+    entry = await add_entry(hass, api)
+    api.request.side_effect = [
+        {"id": "weekly-policy"},
+        {"id": "assignment"},
+    ]
+    planner = entry.runtime_data.planner
+    await planner.set_enabled(HOST, True)
+    response = await hass.services.async_call(
+        "patchmon",
+        "configure_weekly",
+        {
+            "config_entry_id": entry.entry_id,
+            "host_id": HOST,
+            "fixed_time": "23:00",
+            "weekdays": [0, 4],
+            "timezone": "Europe/Berlin",
+            "security_mode": "immediate",
+        },
+        blocking=True,
+        return_response=True,
+    )
+    assert response["weekdays"] == [0, 4]
+    assert response["security_mode"] == "immediate"
+    assert not planner.host_state(HOST)["enabled"]
+    assert "plan" not in planner.host_state(HOST)
+    assert planner.host_state(HOST)["weekly_plan"]["weekdays"] == [0, 4]
+    assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 12
+
+
+async def test_immediate_security_action_creates_selective_run(hass, api):
+    entry = await add_entry(hass, api)
+    client = entry.runtime_data.planner
+    policy_id = "weekly-policy"
+    client.host_state(HOST)["weekly_plan"] = {
+        "policy_id": policy_id,
+        "fixed_time": "23:00",
+        "weekdays": [0, 4],
+        "timezone": "Europe/Berlin",
+        "security_mode": "immediate",
+    }
+    api.security_packages.return_value = ["openssl"]
+
+    async def request(method, path, body=None):
+        if path.startswith("/patching/preview-run"):
+            return {
+                "policy_id": policy_id,
+                "patch_delay_type": "fixed_time",
+                "run_at_iso": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+            }
+        if path == "/patching/trigger":
+            assert body["patch_type"] == "patch_package"
+            assert body["package_names"] == ["openssl"]
+            assert body["schedule_override"] == "immediate"
+            return {
+                "queued": True,
+                "patch_run_id": "security-run",
+                "run_at": datetime.now(UTC).isoformat(),
+            }
+        if path == "/patching/runs/security-run":
+            return {"status": "running"}
+        raise AssertionError((method, path))
+
+    api.request.side_effect = request
+    result = await hass.services.async_call(
+        "patchmon",
+        "create_patch",
+        {"config_entry_id": entry.entry_id, "host_id": HOST},
+        blocking=True,
+        return_response=True,
+    )
+    assert result["patch_run_id"] == "security-run"
+    assert client.host_state(HOST)["guard"]["patch_type"] == "patch_package"
     assert await hass.config_entries.async_unload(entry.entry_id)

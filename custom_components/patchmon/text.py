@@ -5,7 +5,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 
 from .api import PatchMonError
-from .engine import TIME_PATTERN
+from .engine import TIME_PATTERN, effective_plan
 from .entity import PatchMonEntity, add_hosts
 
 
@@ -27,7 +27,7 @@ class PatchMonTime(PatchMonEntity, TextEntity):
 
     @property
     def native_value(self):
-        return self.item.get("plan", {}).get("fixed_time")
+        return effective_plan(self.item).get("fixed_time")
 
     async def async_set_value(self, value):
         try:

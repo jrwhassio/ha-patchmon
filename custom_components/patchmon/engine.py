@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from .api import NotFoundError, PatchMonError
+from .schedule import next_start, weekly_plan
 
 TIME_PATTERN = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
 
@@ -32,6 +33,17 @@ def eligible(host):
     )
 
 
+def effective_plan(item):
+    """Legacy plan wins if an older version deliberately configured one."""
+    return item.get("plan") or item.get("weekly_plan") or {}
+
+
+def automation_enabled(item):
+    if item.get("weekly_plan") and not item.get("plan"):
+        return bool(item.get("weekly_enabled"))
+    return bool(item.get("enabled"))
+
+
 class Planner:
     """Persistent per-host opt-in and write-ahead guard prevent repeated patching."""
 
@@ -39,13 +51,36 @@ class Planner:
         self.api, self.entry_id = api, entry_id
         self.state, self.save = state, save
         self.lock = asyncio.Lock()
+        self.migrated = False
+        for item in self.state.values():
+            # 0.1.1 cannot interpret weekly plans. Keep the legacy fields
+            # disabled/absent so a downgrade cannot queue a daily patch.
+            if item.get("plan", {}).get("weekdays"):
+                item["weekly_plan"] = item.pop("plan")
+                item["weekly_enabled"] = False
+                item["enabled"] = False
+                self.migrated = True
+            elif item.get("weekly_plan") and item.get("plan"):
+                # The older version has configured a new daily plan.
+                item.pop("weekly_plan", None)
+                item.pop("weekly_enabled", None)
+                self.migrated = True
+            elif item.get("weekly_plan") and item.get("enabled"):
+                item["enabled"] = False
+                item["weekly_enabled"] = False
+                self.migrated = True
 
     def host_state(self, host_id):
         return self.state.setdefault(host_id, {"enabled": False})
 
     async def set_enabled(self, host_id, enabled):
         async with self.lock:
-            self.host_state(host_id)["enabled"] = enabled
+            item = self.host_state(host_id)
+            if item.get("weekly_plan") and not item.get("plan"):
+                item["enabled"] = False
+                item["weekly_enabled"] = enabled
+            else:
+                item["enabled"] = enabled
             await self.save(self.state)
 
     async def reset_guard(self, host_id):
@@ -58,9 +93,13 @@ class Planner:
             item.pop("guard", None)
             item.pop("error", None)
             item.pop("last_status", None)
+            item.pop("reconciled", None)
             await self.save(self.state)
 
-    async def configure(self, host_id, *, fixed_time=None, delay_minutes=None):
+    async def configure(
+        self, host_id, *, fixed_time=None, delay_minutes=None,
+        weekdays=None, timezone=None, security_mode="window",
+    ):
         host_id = valid_host(host_id)
         if (fixed_time is None) == (delay_minutes is None):
             raise PatchMonError("Choose exactly one: fixed_time or delay_minutes")
@@ -72,7 +111,22 @@ class Planner:
             or not 1 <= delay_minutes <= 10080
         ):
             raise PatchMonError("Delay must be 1–10080 minutes")
+        weekly = None
+        if weekdays is not None:
+            if fixed_time is None:
+                raise PatchMonError("Weekly planning requires a fixed start time")
+            weekly = weekly_plan(weekdays, timezone, security_mode)
+        elif timezone is not None or security_mode != "window":
+            raise PatchMonError("Security timing requires a weekly plan")
         async with self.lock:
+            item = self.host_state(host_id)
+            if weekly is None and item.get("weekly_plan"):
+                raise PatchMonError("Use configure_weekly to change an existing weekly plan")
+            if weekly is not None:
+                # Disable automatic submission before changing any remote policy.
+                item["enabled"] = False
+                item["weekly_enabled"] = False
+                await self.save(self.state)
             if host_id not in await self.api.hosts():
                 raise PatchMonError("Host not found")
             # Never alter a policy shared by hosts or overwrite another direct assignment.
@@ -133,19 +187,25 @@ class Planner:
                     f"/patching/policies/{policy_id}/assignments",
                     {"target_type": "host", "target_id": host_id},
                 )
-            self.host_state(host_id)["plan"] = {
+            plan = {
                 "policy_id": policy_id,
                 "fixed_time": fixed_time,
                 "delay_minutes": delay_minutes,
+                **(weekly or {}),
             }
+            if weekly:
+                item.pop("plan", None)
+                item["weekly_plan"] = plan
+                item["weekly_enabled"] = False
+                item["enabled"] = False
+            else:
+                item["plan"] = plan
+            if not item.get("guard"):
+                item.pop("error", None)
             await self.save(self.state)
-            return {
-                "policy_id": policy_id,
-                "fixed_time": fixed_time,
-                "delay_minutes": delay_minutes,
-            }
+            return dict(plan)
 
-    async def queue(self, host_id):
+    async def queue(self, host_id, *, automatic=False):
         host_id = valid_host(host_id)
         async with self.lock:
             item = self.host_state(host_id)
@@ -163,9 +223,50 @@ class Planner:
                 raise PatchMonError(
                     "A patch run is already active or scheduled on this host"
                 )
-            plan = item.get("plan")
+            plan = effective_plan(item)
             if not plan:
                 raise PatchMonError("Configure a PatchMon schedule for this host first")
+            weekly = bool(plan.get("weekdays"))
+            security = plan.get("security_mode") == "immediate" and weekly
+            count = host.get("securityUpdatesCount")
+            if security and (type(count) is not int or not 0 <= count <= host["updatesCount"]):
+                raise PatchMonError("Security classification unknown; check inventory")
+            immediate = security and count > 0
+            body = {
+                "host_id": host_id,
+                "patch_type": "patch_all",
+                "dry_run": False,
+                "pending_approval": False,
+            }
+            expected = None
+            if immediate:
+                if not host.get("os_type", "").lower().startswith(
+                    ("debian", "ubuntu", "raspbian", "raspberry pi os")
+                ):
+                    raise PatchMonError("Selective security patching is limited to APT hosts")
+                names = await self.api.security_packages(host_id, count)
+                body.update(
+                    patch_type="patch_package", package_names=names,
+                    schedule_override="immediate",
+                )
+                # Require the inventory to remain current through target selection.
+                current = (await self.api.hosts()).get(host_id, {})
+                if (
+                    not eligible(current)
+                    or current.get("last_update") != host.get("last_update")
+                    or current.get("securityUpdatesCount") != count
+                    or current.get("updatesCount") != host["updatesCount"]
+                ):
+                    raise PatchMonError("Inventory changed during security target selection")
+            if weekly and not immediate:
+                now = datetime.now(UTC)
+                expected = next_start(plan, now)
+                # Queue close to the window so a scheduled all-update run does
+                # not block security exceptions for days. HA polls every 5 min.
+                if expected - now > timedelta(minutes=10):
+                    if automatic:
+                        return None
+                    raise PatchMonError("Next weekly start is not yet within the 10-minute planning lead")
             preview = await self.api.request(
                 "GET", f"/patching/preview-run?host_id={host_id}"
             )
@@ -177,31 +278,36 @@ class Planner:
                 )
             try:
                 run_at = datetime.fromisoformat(preview["run_at_iso"])
-                if run_at.tzinfo is None or run_at < datetime.now(UTC) + timedelta(
+                if run_at.tzinfo is None or (not immediate and run_at < datetime.now(UTC) + timedelta(
                     seconds=30
-                ):
+                )):
                     raise ValueError
             except (KeyError, ValueError, TypeError) as err:
                 raise PatchMonError(
                     "Schedule is too close or invalid. Try again after the start-time boundary."
                 ) from err
+            if weekly and preview.get("patch_delay_type") != "fixed_time":
+                raise PatchMonError("Weekly plan requires a fixed-time PatchMon policy")
+            if expected is not None and run_at != expected:
+                raise PatchMonError("PatchMon preview differs from weekly start; check timezone and policy")
+            if automatic and not automation_enabled(item):
+                return None
+            # Recheck for other active runs after preview/target selection.
+            if any(r.get("host_id") == host_id for r in await self.api.active_runs()):
+                raise PatchMonError("A patch run is already active or scheduled on this host")
             # Persist BEFORE sending the non-idempotent trigger, including on timeout/restart.
             item["guard"] = {
                 "state": "submitting",
                 "submitted_at": datetime.now(UTC).isoformat(),
                 "report_at": host.get("last_update"),
+                "patch_type": body["patch_type"],
             }
             await self.save(self.state)
             try:
                 result = await self.api.request(
                     "POST",
                     "/patching/trigger",
-                    {
-                        "host_id": host_id,
-                        "patch_type": "patch_all",
-                        "dry_run": False,
-                        "pending_approval": False,
-                    },
+                    body,
                 )
                 if (
                     not isinstance(result, dict)
@@ -216,8 +322,20 @@ class Planner:
                     run_id=result["patch_run_id"],
                     run_at=result.get("run_at"),
                 )
+                if expected is not None or immediate:
+                    try:
+                        actual = datetime.fromisoformat(result["run_at"])
+                        if actual.tzinfo is None:
+                            raise ValueError("Missing timezone")
+                    except (KeyError, ValueError, TypeError) as err:
+                        raise PatchMonError("Queued run has no valid start; check PatchMon") from err
+                    if expected is not None and actual != expected:
+                        raise PatchMonError("Queued run differs from weekly start; check PatchMon")
+                    if immediate and abs(actual - datetime.now(UTC)) > timedelta(minutes=1):
+                        raise PatchMonError("Security run was not scheduled immediately; check PatchMon")
                 item.pop("error", None)
                 item.pop("last_status", None)
+                item.pop("reconciled", None)
             except PatchMonError as err:
                 item["guard"]["state"] = "uncertain"
                 item["error"] = str(err)
@@ -239,6 +357,7 @@ class Planner:
                     or host_id in active_ids
                 ):
                     continue
+                item.pop("reconciled", None)
                 try:
                     run = await self.api.request(
                         "GET", f"/patching/runs/{guard['run_id']}"
@@ -253,15 +372,22 @@ class Planner:
                     )
                     continue
                 item["last_status"] = run.get("status", "unknown")
-                if host.get("updatesCount") != 0 or host.get("isStale", True):
+                key = (
+                    "securityUpdatesCount"
+                    if guard.get("patch_type") == "patch_package"
+                    else "updatesCount"
+                )
+                if host.get(key) != 0 or host.get("isStale", True):
                     continue
                 try:
                     report = datetime.fromisoformat(host["last_update"])
                     ended = datetime.fromisoformat(run["completed_at"])
-                    clean = run.get("status") == "completed" and report > ended
-                except KeyError, ValueError, TypeError:
-                    clean = False
-                if clean:
+                    fresh = report > ended
+                except (KeyError, ValueError, TypeError):
+                    fresh = False
+                if fresh and run.get("status") == "completed":
                     item.pop("guard", None)
                     item.pop("error", None)
+                elif fresh and run.get("status") == "failed":
+                    item["reconciled"] = True
             await self.save(self.state)

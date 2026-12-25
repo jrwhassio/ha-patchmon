@@ -1,0 +1,14 @@
+# Als manuelle Lovelace-Karte hinzufügen; IDs an eigenes Gerät anpassen.
+type: entities
+title: PatchMon – Server
+show_header_toggle: false
+entities:
+  - binary_sensor.paperless_erreichbar
+  - sensor.paperless_updates
+  - sensor.paperless_sicherheitsupdates
+  - sensor.paperless_letzte_meldung
+  - sensor.paperless_patchstatus
+  - sensor.paperless_geplanter_patchstart
+  - binary_sensor.paperless_neustart_erforderlich
+  - switch.paperless_automatisch_patchauftrag_erstellen
+  - button.paperless_aktualisieren

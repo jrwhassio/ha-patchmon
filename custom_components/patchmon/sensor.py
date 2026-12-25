@@ -1,5 +1,7 @@
 """Update counts, inventory timestamp and patch planning status."""
 
+from datetime import UTC, datetime
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -7,7 +9,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.util import dt as dt_util
 
+from .api import PatchMonError
+from .engine import effective_plan
 from .entity import PatchMonEntity, add_hosts
+from .schedule import next_start
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -65,22 +70,43 @@ class PatchMonSensor(PatchMonEntity, SensorEntity):
         guard = self.item.get("guard", {})
         if self.key == "next_patch":
             value = self._active().get("scheduled_at")
-            return dt_util.parse_datetime(value) if value else None
+            if value:
+                return dt_util.parse_datetime(value)
+            plan = effective_plan(self.item)
+            if plan.get("weekdays"):
+                try:
+                    return next_start(plan, datetime.now(UTC))
+                except (PatchMonError, ValueError, KeyError):
+                    return None
+            return None
+        if self._active().get("status"):
+            return self._active()["status"]
+        if self.item.get("reconciled"):
+            return "Bereinigt - Freigabe prüfen"
+        if guard and guard.get("state") in ("submitting", "uncertain"):
+            return "Unklar - gesperrt"
         if self.item.get("error"):
             return "Fehler – prüfen"
-        return (
-            self._active().get("status")
-            or self.item.get("last_status")
-            or ("Rückmeldung ausstehend" if guard else "Bereit")
-        )
+        if guard:
+            return self.item.get("last_status") or "Rückmeldung ausstehend"
+        return "Bereit"
 
     @property
     def extra_state_attributes(self):
         attributes = super().extra_state_attributes
         if self.key == "patch_status":
             attributes.update(
-                plan=self.item.get("plan"),
+                plan=effective_plan(self.item) or None,
                 guard=self.item.get("guard"),
                 error=self.item.get("error"),
+                historical_status=self.item.get("last_status"),
+                reconciled=bool(self.item.get("reconciled")),
+                guard_reason=(
+                    self.item.get("guard", {}).get("state")
+                    if self.item.get("guard") else None
+                ),
+                plan_timezone=effective_plan(self.item).get("timezone"),
+                current_updates=self.host.get("updatesCount"),
+                current_security_updates=self.host.get("securityUpdatesCount"),
             )
         return attributes

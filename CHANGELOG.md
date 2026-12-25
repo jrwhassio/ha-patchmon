@@ -1,5 +1,13 @@
 # Versionshinweise
 
+## 0.2.0-beta.1 – Testversion
+
+- Wochenplan mit Wochentagen und IANA-Zeitzone, Vorschauprüfung vor Auftragserstellung.
+- Sicherheitsupdate-Regel: im Wartungsfenster oder sofort über explizit klassifizierte APT-Pakete.
+- Historischer Auftrag, aktueller Hostzustand und Sperrgrund getrennt sichtbar; sichere Wiederfreigabe nach erfolgreichem selektivem Lauf.
+- HA-Serverkartenbeispiel und Alarm-Blueprint; keine automatische Dashboard-Änderung.
+- Praxisabnahme und Neustartfunktion offen. Keine Freigabe für Produktion.
+
 ## Kompatibilitätsprüfung – 04.12.2026
 
 PatchMon Community 0.1.1 wurde mit Home Assistant Core 2026.12.0 unter Python 3.14 getestet: 52 Tests erfolgreich. Kein Laufzeit-Codeupdate erforderlich. Die Tests umfassen zusätzlich den Erhalt von Geräte- und Entitätszuordnungen beim Benutzerwechsel, Wiederherstellung nach Verbindungsfehlern und Neuladen mit einem nicht gefundenen historischen Patchauftrag bei erhaltener Auftragssperre. Der GitHub-Testworkflow prüft künftig HA 2026.11.0 und 2026.12.0. Tests verwenden simulierte PatchMon-Antworten; kein produktiver Patchlauf und kein Browser-Dashboardtest.

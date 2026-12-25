@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
@@ -159,6 +160,48 @@ class PatchMonClient:
         if not isinstance(result, list):
             raise PatchMonError("Unexpected policies response")
         return result
+
+    async def security_packages(self, host_id, expected_count):
+        """Require complete host-scoped, explicitly classified package targets."""
+        if type(expected_count) is not int or not 1 <= expected_count <= 100:
+            raise PatchMonError("Security package count is unknown or exceeds 100")
+        result = await self.request(
+            "GET",
+            f"/packages?host={host_id}&needsUpdate=true&isSecurityUpdate=true&page=1&limit=100",
+        )
+        if not isinstance(result, dict):
+            raise PatchMonError("Invalid security inventory")
+        rows, pagination = result.get("packages"), result.get("pagination")
+        if (
+            not isinstance(rows, list)
+            or not isinstance(pagination, dict)
+            or pagination.get("total") != expected_count
+            or pagination.get("pages") != 1
+            or len(rows) != expected_count
+        ):
+            raise PatchMonError("Security inventory differs from host count")
+        names = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                raise PatchMonError("Invalid security package")
+            name = row.get("name")
+            refs = row.get("packageHosts")
+            if (
+                not isinstance(name, str)
+                or not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?", name)
+                or name in names
+                or not isinstance(refs, list)
+                or len(refs) != 1
+                or not isinstance(refs[0], dict)
+                or refs[0].get("hostId") != host_id
+                or refs[0].get("needsUpdate") is not True
+                or refs[0].get("isSecurityUpdate") is not True
+                or refs[0].get("patchable") is not True
+                or not refs[0].get("availableVersion")
+            ):
+                raise PatchMonError("Security target is not uniquely classified and patchable")
+            names.add(name)
+        return sorted(names)
 
     async def validate(self):
         await self.login()

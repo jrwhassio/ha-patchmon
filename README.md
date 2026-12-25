@@ -10,13 +10,15 @@ Dieses eigenständige Projekt steht in keiner offiziellen Verbindung zu PatchMon
 
 | Bestandteil | Stand |
 |---|---|
-| Integration | 0.1.1 |
+| Integration | 0.2.0-beta.1 (Testversion) |
 | Home Assistant | Automatisiert getestet mit 2026.11.0 und 2026.12.0 |
 | PatchMon | Implementiert anhand der API und des Quellcodes von 2.1.8 |
 | Praxistest | Erfolgreicher Patchlauf von einem Anwender bestätigt |
 | Andere Versionen | Noch nicht als kompatibel bestätigt |
 
 ## Funktionen
+
+Die V0.2-Testversion ergänzt einen Wochenplan und selektive Sicherheitsupdates. [Testanleitung und Grenzen](docs/V02_TESTVERSION.md). Die bestehende Planung bleibt beim Upgrade unverändert, bis ausdrücklich ein Wochenplan konfiguriert wird.
 
 - Automatische Erkennung der in PatchMon sichtbaren Server, Abruf alle fünf Minuten.
 - Sensoren für Updatezahlen, Sicherheitsupdates, letzte Meldung und Neustartbedarf.
@@ -56,9 +58,9 @@ Den Ordner `custom_components/patchmon` einschließlich `brand` nach `/config/cu
 
 ## Zeitplanung und Grenzen
 
-Die erste Version unterstützt einen täglichen nächsten Startzeitpunkt oder eine Verzögerung. Es gibt keine Wochentagsauswahl, kein einmaliges Datum und kein verbindliches Fensterende. Die feste Uhrzeit wird von PatchMon interpretiert; die tatsächlich wirksame Zeitzone vor dem ersten Auftrag prüfen. Beim ersten Praxistest wurde die eingegebene Zeit in UTC geplant.
+Die erste Version unterstützt einen täglichen nächsten Startzeitpunkt oder eine Verzögerung. Die V0.2-Testversion bietet zusätzlich einen Wochenplan über die Aktion `patchmon.configure_weekly`. Ein einmaliges Datum und ein verbindliches Fensterende fehlen weiterhin. Die feste Uhrzeit wird von PatchMon interpretiert; die tatsächlich wirksame Zeitzone vor dem ersten Auftrag prüfen. Beim ersten Praxistest wurde die eingegebene Zeit in UTC geplant.
 
-Unterstützt werden Patchaufträge für Debian, Ubuntu, Raspbian beziehungsweise Raspberry Pi OS und FreeBSD. Ein Auftrag betrifft alle Paketupdates des Servers. Keine Auswahl einzelner Pakete, keine ausschließliche Auswahl von Sicherheitsupdates, keine Docker-Image-Updates und keine eigenen Neustartbefehle.
+Unterstützt werden Patchaufträge für Debian, Ubuntu, Raspbian beziehungsweise Raspberry Pi OS und FreeBSD. Ein Auftrag betrifft alle Paketupdates des Servers. Keine Auswahl einzelner Pakete, selektive Sicherheitsupdates nur im ausdrücklich aktivierten V0.2-Sofortmodus auf APT-Hosts, keine Docker-Image-Updates und keine eigenen Neustartbefehle.
 
 Das Ausschalten der Automatik oder Entfernen der Integration storniert keine bereits in PatchMon geplanten Aufträge. Zeitänderungen verschieben bereits angelegte Aufträge nicht.
 
@@ -68,7 +70,7 @@ Das Ausschalten der Automatik oder Entfernen der Integration storniert keine ber
 - Eine alte Fehlermeldung kann nach erfolgreicher Zeitkonfiguration noch im Patchstatus stehen. Nach erfolgreicher Auftragserstellung wird sie entfernt.
 - Eine fremde direkte Richtlinienzuordnung wird nicht übernommen oder überschrieben.
 - Nach einem erfolgreichen Lauf bleibt die Auftragssperre bestehen, bis eine neue Meldung mit null Updates vorliegt. Bei verbleibenden Paketen oder Fehlern muss ein neuer Versuch nach Prüfung bewusst freigegeben werden.
-- Alarme, Alarm-Blueprints, eigenes Dashboard und Wochentagsplanung sind nicht Bestandteil dieser Version.
+- Die V0.2-Testversion enthält eine Beispielkarte und ein optionales Alarm-Blueprint. Browser- und Praxisabnahme sind offen.
 
 ## Anleitung und Pflege
 

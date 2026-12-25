@@ -56,3 +56,62 @@ reset_guard:
       required: true
       selector:
         text:
+
+configure_weekly:
+  name: Wochenplan konfigurieren
+  description: Speichert Startzeit, erlaubte Wochentage und Sicherheitsupdate-Regel. Die Automatik wird bei Änderung deaktiviert und muss bewusst wieder aktiviert werden.
+  fields:
+    config_entry_id:
+      name: PatchMon-Verbindung
+      required: true
+      selector:
+        config_entry:
+          integration: patchmon
+    host_id:
+      name: PatchMon Host-ID
+      required: true
+      selector:
+        text:
+    fixed_time:
+      name: Startzeit HH:MM
+      required: true
+      example: '23:00'
+      selector:
+        text:
+    weekdays:
+      name: Wochentage (0 = Montag)
+      required: true
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Montag
+              value: '0'
+            - label: Dienstag
+              value: '1'
+            - label: Mittwoch
+              value: '2'
+            - label: Donnerstag
+              value: '3'
+            - label: Freitag
+              value: '4'
+            - label: Samstag
+              value: '5'
+            - label: Sonntag
+              value: '6'
+    timezone:
+      name: IANA-Zeitzone
+      example: Europe/Berlin
+      required: true
+      selector:
+        text:
+    security_mode:
+      name: Sicherheitsupdates
+      default: window
+      selector:
+        select:
+          options:
+            - label: Nächstes Wartungsfenster
+              value: window
+            - label: Sofort (ausgewählte Sicherheitspakete)
+              value: immediate
