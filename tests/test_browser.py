@@ -144,7 +144,9 @@ async def test_device_page_in_chromium(tmp_path):
                 assert planner.host_state(HOST)["weekly_plan"]["weekdays"] == [0, 4]
                 assert not planner.host_state(HOST)["weekly_enabled"]
                 assert all(c.args[1] != "/patching/trigger" for c in api.request.call_args_list)
-                await expect(device_page.get_by_text("Übernommen", exact=True)).to_be_visible()
+                # The native sensor row combines the label and state in its text.
+                status_row = device_page.get_by_role("listitem").filter(has_text="Planstatus")
+                await expect(status_row.filter(has_text="Übernommen")).to_be_visible(timeout=10000)
                 print("Chromium: native weekday controls and apply button verified")
             finally:
                 print(f"Browser final path: {page.url.split(chr(63))[0]}")
