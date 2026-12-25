@@ -15,3 +15,5 @@ config/
 *.log
 *.zip
 .DS_Store
+
+patchmon-browser-test.png
