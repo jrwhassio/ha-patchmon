@@ -6,7 +6,11 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 from custom_components.patchmon.api import PatchMonClient, PatchMonError
-from custom_components.patchmon.engine import Planner, automation_enabled, effective_plan
+from custom_components.patchmon.engine import (
+    Planner,
+    automation_enabled,
+    effective_plan,
+)
 from custom_components.patchmon.schedule import next_start, weekly_plan
 
 HOST = "1e82d972-2159-475a-bb7d-1b2f57294d27"
