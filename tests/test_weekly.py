@@ -123,6 +123,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_security_immediate_outside_weekly_plan(self):
         self.item["plan"] = plan((0,), "immediate")
+        self.result["run_at"] = NOW.isoformat()
         await self.planner.queue(HOST, automatic=True)
         self.assertEqual(self.writes[0]["patch_type"], "patch_package")
         self.assertEqual(self.writes[0]["package_names"], ["openssl"])
@@ -132,6 +133,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_security_completion_with_regular_updates_pending(self):
         self.item["plan"] = plan((0,), "immediate")
+        self.result["run_at"] = NOW.isoformat()
         await self.planner.queue(HOST, automatic=True)
         self.host.update(securityUpdatesCount=0, updatesCount=3,
                          last_update=(START + timedelta(minutes=1)).isoformat())
@@ -139,6 +141,12 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("guard", self.item)
         self.assertIsNone(await self.planner.queue(HOST, automatic=True))
         self.assertEqual(len(self.writes), 1)
+
+    async def test_security_response_in_future_stays_guarded(self):
+        self.item["plan"] = plan((0,), "immediate")
+        with self.assertRaisesRegex(PatchMonError, "not scheduled immediately"):
+            await self.planner.queue(HOST, automatic=True)
+        self.assertEqual(self.item["guard"]["state"], "uncertain")
 
     async def test_unknown_classification_no_write(self):
         self.item["plan"] = plan(mode="immediate")

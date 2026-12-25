@@ -25,4 +25,4 @@ PatchMon 2.1.8: [Trigger und Preview](https://github.com/PatchMon/PatchMon/blob/
 
 Automatisierte Tests (Planner, API und HA-Testinstanz mit simulierter PatchMon-Gegenseite) und realer isolierter PatchMon-/Agent-Test sind getrennte Nachweise. Insbesondere Paketabhängigkeiten, eingeschränkte Rolle, tatsächliche HA-Oberfläche, Alarmzustellung, Sommerzeit und Rückfall auf V0.1.1 prüfen. Ein Upgrade mit Wochenplan auf 0.1.1 zurücksetzen nur bei deaktivierter Automatik und nach Sicherung/Prüfung der gespeicherten Zustände: 0.1.1 kennt die Wochenregeln nicht.
 
-Lokaler Teststand 25.12.2026: 18 neue unabhängige Unit-/Funktionsfälle bestanden (Python 3.12, simulierte API und echte Kalenderlogik); Syntaxprüfung bestanden. Vollständige HA-Testmatrix in GitHub Actions vorgesehen. Kein echter PatchMon-Agentlauf lokal.
+Lokaler Teststand 25.12.2026: 19 neue unabhängige Unit-/Funktionsfälle bestanden (Python 3.12, simulierte API und echte Kalenderlogik); Syntaxprüfung bestanden. Vollständige HA-Testmatrix in GitHub Actions vorgesehen. Kein echter PatchMon-Agentlauf lokal.

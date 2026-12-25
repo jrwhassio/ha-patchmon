@@ -320,3 +320,49 @@ async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api
     assert response["security_mode"] == "immediate"
     assert not planner.host_state(HOST)["enabled"]
     assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 12
+
+
+async def test_immediate_security_action_creates_selective_run(hass, api):
+    entry = await add_entry(hass, api)
+    client = entry.runtime_data.planner
+    policy_id = "weekly-policy"
+    client.host_state(HOST)["plan"] = {
+        "policy_id": policy_id,
+        "fixed_time": "23:00",
+        "weekdays": [0, 4],
+        "timezone": "Europe/Berlin",
+        "security_mode": "immediate",
+    }
+    api.security_packages.return_value = ["openssl"]
+
+    async def request(method, path, body=None):
+        if path.startswith("/patching/preview-run"):
+            return {
+                "policy_id": policy_id,
+                "patch_delay_type": "fixed_time",
+                "run_at_iso": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+            }
+        if path == "/patching/trigger":
+            assert body["patch_type"] == "patch_package"
+            assert body["package_names"] == ["openssl"]
+            assert body["schedule_override"] == "immediate"
+            return {
+                "queued": True,
+                "patch_run_id": "security-run",
+                "run_at": datetime.now(UTC).isoformat(),
+            }
+        if path == "/patching/runs/security-run":
+            return {"status": "running"}
+        raise AssertionError((method, path))
+
+    api.request.side_effect = request
+    result = await hass.services.async_call(
+        "patchmon",
+        "create_patch",
+        {"config_entry_id": entry.entry_id, "host_id": HOST},
+        blocking=True,
+        return_response=True,
+    )
+    assert result["patch_run_id"] == "security-run"
+    assert client.host_state(HOST)["guard"]["patch_type"] == "patch_package"
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -279,13 +279,17 @@ class Planner:
                     run_id=result["patch_run_id"],
                     run_at=result.get("run_at"),
                 )
-                if expected is not None:
+                if expected is not None or immediate:
                     try:
                         actual = datetime.fromisoformat(result["run_at"])
+                        if actual.tzinfo is None:
+                            raise ValueError("Missing timezone")
                     except (KeyError, ValueError, TypeError) as err:
                         raise PatchMonError("Queued run has no valid start; check PatchMon") from err
-                    if actual != expected:
+                    if expected is not None and actual != expected:
                         raise PatchMonError("Queued run differs from weekly start; check PatchMon")
+                    if immediate and abs(actual - datetime.now(UTC)) > timedelta(minutes=1):
+                        raise PatchMonError("Security run was not scheduled immediately; check PatchMon")
                 item.pop("error", None)
                 item.pop("last_status", None)
                 item.pop("reconciled", None)
