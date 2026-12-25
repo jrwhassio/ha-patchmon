@@ -2,6 +2,7 @@
 
 from homeassistant.components.switch import SwitchEntity
 
+from .engine import automation_enabled
 from .entity import PatchMonEntity, add_hosts
 
 
@@ -18,7 +19,7 @@ class PatchMonAutoSwitch(PatchMonEntity, SwitchEntity):
 
     @property
     def is_on(self):
-        return self.item.get("enabled", False)
+        return automation_enabled(self.item)
 
     async def async_turn_on(self, **kwargs):
         await self.coordinator.planner.set_enabled(self.host_id, True)

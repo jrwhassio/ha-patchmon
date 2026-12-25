@@ -319,6 +319,8 @@ async def test_weekly_action_preserves_host_identity_and_disables_auto(hass, api
     assert response["weekdays"] == [0, 4]
     assert response["security_mode"] == "immediate"
     assert not planner.host_state(HOST)["enabled"]
+    assert "plan" not in planner.host_state(HOST)
+    assert planner.host_state(HOST)["weekly_plan"]["weekdays"] == [0, 4]
     assert len([s for s in hass.states.async_all() if s.attributes.get("host_id") == HOST]) == 12
 
 
@@ -326,7 +328,7 @@ async def test_immediate_security_action_creates_selective_run(hass, api):
     entry = await add_entry(hass, api)
     client = entry.runtime_data.planner
     policy_id = "weekly-policy"
-    client.host_state(HOST)["plan"] = {
+    client.host_state(HOST)["weekly_plan"] = {
         "policy_id": policy_id,
         "fixed_time": "23:00",
         "weekdays": [0, 4],

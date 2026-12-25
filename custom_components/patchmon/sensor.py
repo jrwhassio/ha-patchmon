@@ -10,6 +10,7 @@ from homeassistant.components.sensor import (
 from homeassistant.util import dt as dt_util
 
 from .api import PatchMonError
+from .engine import effective_plan
 from .entity import PatchMonEntity, add_hosts
 from .schedule import next_start
 
@@ -71,7 +72,7 @@ class PatchMonSensor(PatchMonEntity, SensorEntity):
             value = self._active().get("scheduled_at")
             if value:
                 return dt_util.parse_datetime(value)
-            plan = self.item.get("plan", {})
+            plan = effective_plan(self.item)
             if plan.get("weekdays"):
                 try:
                     return next_start(plan, datetime.now(UTC))
@@ -95,7 +96,7 @@ class PatchMonSensor(PatchMonEntity, SensorEntity):
         attributes = super().extra_state_attributes
         if self.key == "patch_status":
             attributes.update(
-                plan=self.item.get("plan"),
+                plan=effective_plan(self.item) or None,
                 guard=self.item.get("guard"),
                 error=self.item.get("error"),
                 historical_status=self.item.get("last_status"),
@@ -104,7 +105,7 @@ class PatchMonSensor(PatchMonEntity, SensorEntity):
                     self.item.get("guard", {}).get("state")
                     if self.item.get("guard") else None
                 ),
-                plan_timezone=self.item.get("plan", {}).get("timezone"),
+                plan_timezone=effective_plan(self.item).get("timezone"),
                 current_updates=self.host.get("updatesCount"),
                 current_security_updates=self.host.get("securityUpdatesCount"),
             )

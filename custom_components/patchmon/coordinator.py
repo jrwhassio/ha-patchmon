@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import AuthenticationError, PatchMonError
 from .const import DOMAIN
-from .engine import Planner, eligible
+from .engine import Planner, automation_enabled, eligible
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ class PatchMonCoordinator(DataUpdateCoordinator):
         self.planner = Planner(
             self.api, self.entry.entry_id, state, self.store.async_save
         )
+        if self.planner.migrated:
+            await self.store.async_save(self.planner.state)
 
     async def _async_update_data(self):
         try:
@@ -47,7 +49,7 @@ class PatchMonCoordinator(DataUpdateCoordinator):
                 for host_id, host in hosts.items():
                     item = self.planner.host_state(host_id)
                     if (
-                        not item.get("enabled")
+                        not automation_enabled(item)
                         or item.get("guard")
                         or not eligible(host)
                         or any(r.get("host_id") == host_id for r in runs)

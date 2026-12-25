@@ -1,5 +1,7 @@
 """Diagnostics deliberately exclude URLs, credentials, hosts and package names."""
 
+from .engine import automation_enabled
+
 
 async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
@@ -10,7 +12,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "active_run_count": len((coordinator.data or {}).get("runs", [])),
         "last_update_success": coordinator.last_update_success,
         "automatic_hosts": sum(
-            bool(s.get("enabled")) for s in coordinator.planner.state.values()
+            automation_enabled(s) for s in coordinator.planner.state.values()
         ),
         "guarded_hosts": sum(
             bool(s.get("guard")) for s in coordinator.planner.state.values()

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 from custom_components.patchmon.api import PatchMonClient, PatchMonError
-from custom_components.patchmon.engine import Planner
+from custom_components.patchmon.engine import Planner, automation_enabled, effective_plan
 from custom_components.patchmon.schedule import next_start, weekly_plan
 
 HOST = "1e82d972-2159-475a-bb7d-1b2f57294d27"
@@ -96,7 +96,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
 
         self.api.request.side_effect = request
         self.planner = Planner(
-            self.api, "entry", {HOST: {"enabled": True, "plan": plan()}}, save
+            self.api, "entry", {HOST: {"enabled": False, "weekly_enabled": True, "weekly_plan": plan()}}, save
         )
         self.item = self.planner.state[HOST]
         self.clock = patch("custom_components.patchmon.engine.datetime", wraps=datetime)
@@ -111,7 +111,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.saved[0][HOST]["guard"]["state"], "submitting")
 
     async def test_excluded_day_no_write(self):
-        self.item["plan"] = plan((0,))
+        self.item["weekly_plan"] = plan((0,))
         self.assertIsNone(await self.planner.queue(HOST, automatic=True))
         self.assertEqual(self.writes, [])
 
@@ -122,7 +122,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.writes, [])
 
     async def test_security_immediate_outside_weekly_plan(self):
-        self.item["plan"] = plan((0,), "immediate")
+        self.item["weekly_plan"] = plan((0,), "immediate")
         self.result["run_at"] = NOW.isoformat()
         await self.planner.queue(HOST, automatic=True)
         self.assertEqual(self.writes[0]["patch_type"], "patch_package")
@@ -132,7 +132,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
             await self.planner.queue(HOST, automatic=True)
 
     async def test_security_completion_with_regular_updates_pending(self):
-        self.item["plan"] = plan((0,), "immediate")
+        self.item["weekly_plan"] = plan((0,), "immediate")
         self.result["run_at"] = NOW.isoformat()
         await self.planner.queue(HOST, automatic=True)
         self.host.update(securityUpdatesCount=0, updatesCount=3,
@@ -143,20 +143,20 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.writes), 1)
 
     async def test_security_response_in_future_stays_guarded(self):
-        self.item["plan"] = plan((0,), "immediate")
+        self.item["weekly_plan"] = plan((0,), "immediate")
         with self.assertRaisesRegex(PatchMonError, "not scheduled immediately"):
             await self.planner.queue(HOST, automatic=True)
         self.assertEqual(self.item["guard"]["state"], "uncertain")
 
     async def test_unknown_classification_no_write(self):
-        self.item["plan"] = plan(mode="immediate")
+        self.item["weekly_plan"] = plan(mode="immediate")
         self.host.pop("securityUpdatesCount")
         with self.assertRaisesRegex(PatchMonError, "classification"):
             await self.planner.queue(HOST, automatic=True)
         self.assertEqual(self.writes, [])
 
     async def test_existing_run_blocks_immediate_exception(self):
-        self.item["plan"] = plan(mode="immediate")
+        self.item["weekly_plan"] = plan(mode="immediate")
         self.api.active_runs.return_value = [{"host_id": HOST, "status": "scheduled"}]
         with self.assertRaisesRegex(PatchMonError, "already active"):
             await self.planner.queue(HOST, automatic=True)
@@ -183,8 +183,35 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         await self.planner.queue(HOST)
         self.assertEqual(self.writes[0]["patch_type"], "patch_all")
 
+    async def test_weekly_enabled_is_safe_for_legacy_downgrade(self):
+        await self.planner.set_enabled(HOST, True)
+        persisted = self.saved[-1][HOST]
+        self.assertTrue(automation_enabled(persisted))
+        self.assertFalse(persisted["enabled"])
+        self.assertNotIn("plan", persisted)
+        self.assertEqual(effective_plan(persisted)["weekdays"], [0, 4])
+
+    async def test_inline_beta_plan_migration_disables_legacy_and_weekly(self):
+        old = {HOST: {"enabled": True, "plan": plan(), "guard": {"state": "uncertain"}}}
+        restored = Planner(self.api, "entry", old, self.planner.save)
+        item = restored.state[HOST]
+        self.assertTrue(restored.migrated)
+        self.assertFalse(automation_enabled(item))
+        self.assertNotIn("plan", item)
+        self.assertEqual(item["guard"]["state"], "uncertain")
+
+    async def test_daily_plan_configured_after_downgrade_wins(self):
+        old = {HOST: {"enabled": True, "weekly_enabled": True, "weekly_plan": plan(),
+                      "plan": {"policy_id": "daily", "fixed_time": "03:00"}}}
+        restored = Planner(self.api, "entry", old, self.planner.save)
+        item = restored.state[HOST]
+        self.assertTrue(restored.migrated)
+        self.assertNotIn("weekly_plan", item)
+        self.assertTrue(automation_enabled(item))
+        self.assertEqual(effective_plan(item)["policy_id"], "daily")
+
     async def test_disabled_automation_never_submits(self):
-        self.item["enabled"] = False
+        self.item["weekly_enabled"] = False
         self.assertIsNone(await self.planner.queue(HOST, automatic=True))
         self.assertEqual(self.writes, [])
 
