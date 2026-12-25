@@ -13,7 +13,7 @@ Dieses eigenständige Projekt steht in keiner offiziellen Verbindung zu PatchMon
 | Integration | 0.2.0-beta.2 (Testversion) |
 | Home Assistant | Automatisiert getestet mit 2026.11.0 und 2026.12.0 |
 | PatchMon | Implementiert anhand der API und des Quellcodes von 2.1.8 |
-| Praxistest | Erfolgreicher Patchlauf von einem Anwender bestätigt |
+| Praxistest | V0.1.1: Patchlauf vom Anwender bestätigt; V0.2.0-beta.2: echter Agentlauf noch offen |
 | Andere Versionen | Noch nicht als kompatibel bestätigt |
 
 ## Funktionen

@@ -14,7 +14,6 @@ from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.bootstrap import async_from_config_dict
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-
 from test_homeassistant import HOST, add_entry
 
 pytestmark = pytest.mark.skipif(

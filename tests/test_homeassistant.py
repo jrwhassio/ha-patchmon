@@ -442,6 +442,12 @@ async def test_native_device_editor_weekly_and_reload(hass, api):
     await call("button", "press", "Entwurf verwerfen")
     assert state("Wochenplan Freitag (Entwurf)") == "on"
     assert state("Automatisch Patchauftrag erstellen") == "off"
+    # Native opt-in works after explicit apply, without triggering an empty inventory.
+    api.hosts.return_value[HOST].update(updatesCount=0, securityUpdatesCount=0)
+    await call("switch", "turn_on", "Automatisch Patchauftrag erstellen")
+    assert state("Automatisch Patchauftrag erstellen") == "on"
+    await call("switch", "turn_off", "Automatisch Patchauftrag erstellen")
+    assert state("Automatisch Patchauftrag erstellen") == "off"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

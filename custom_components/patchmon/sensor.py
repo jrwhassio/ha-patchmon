@@ -84,6 +84,8 @@ class PatchMonSensor(PatchMonEntity, SensorEntity):
             value = self._active().get("scheduled_at")
             if value:
                 return dt_util.parse_datetime(value)
+            if self.item.get("plan_needs_review"):
+                return None
             plan = effective_plan(self.item)
             if plan.get("weekdays"):
                 try:
