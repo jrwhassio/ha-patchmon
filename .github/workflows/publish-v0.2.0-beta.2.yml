@@ -15,8 +15,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BETA_SHA: 6a857f6e511cf284bd35df0e3a75897f8fdba556
-      TEST_RUN: '51767173310'
+      BETA_SHA: 202fa8cb0bac5cd63458d328e8f18f55d6c97500
+      TEST_RUN: '51767697894'
     steps:
       - name: Validate source and wait for the full CI matrix
         shell: bash
@@ -60,7 +60,7 @@ jobs:
           Automated HA 2026.11.0 / 2026.12.0 tests, Ruff and isolated Chromium frontend check passed. The PatchMon API in the tests is simulated; actual isolated PatchMon agent/package execution remains to be validated. No production deployment.
           
           [German setup and rollback guide](https://github.com/jrwhassio/ha-patchmon/blob/v0.2.0-beta.2/docs/V02_BEDIENUNG.md)
-          [CI test results](https://github.com/jrwhassio/ha-patchmon/actions/runs/51767173310)
+          [CI test results](https://github.com/jrwhassio/ha-patchmon/actions/runs/51767697894)
           
           v0.1.1 remains Latest (stable); v0.2.0-beta.1 also remains available. Back up HA and switch off automatic patching before installing or rolling back. Check any active/scheduled PatchMon jobs separately.
           EOF
