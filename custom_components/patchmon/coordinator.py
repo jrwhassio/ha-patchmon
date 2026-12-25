@@ -54,7 +54,7 @@ class PatchMonCoordinator(DataUpdateCoordinator):
                     ):
                         continue
                     try:
-                        await self.planner.queue(host_id)
+                        await self.planner.queue(host_id, automatic=True)
                     except AuthenticationError:
                         raise
                     except PatchMonError as err:

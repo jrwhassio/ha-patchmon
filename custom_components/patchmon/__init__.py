@@ -28,6 +28,16 @@ PLAN = vol.Schema(
     }
 )
 
+WEEKLY = vol.Schema(
+    {
+        **BASE,
+        vol.Required("fixed_time"): cv.string,
+        vol.Required("weekdays"): [vol.All(vol.Coerce(int), vol.Range(min=0, max=6))],
+        vol.Required("timezone"): cv.string,
+        vol.Required("security_mode", default="window"): vol.In(("window", "immediate")),
+    }
+)
+
 
 async def async_setup(hass, config):
     """Register actions once; resolve the chosen config entry on every call."""
@@ -52,6 +62,14 @@ async def async_setup(hass, config):
                     fixed_time=call.data.get("fixed_time"),
                     delay_minutes=call.data.get("delay_minutes"),
                 )
+            elif call.service == "configure_weekly":
+                result = await planner.configure(
+                    host_id,
+                    fixed_time=call.data["fixed_time"],
+                    weekdays=call.data["weekdays"],
+                    timezone=call.data["timezone"],
+                    security_mode=call.data["security_mode"],
+                )
             elif call.service == "create_patch":
                 result = await planner.queue(host_id)
             else:
@@ -62,12 +80,14 @@ async def async_setup(hass, config):
         except PatchMonError as err:
             raise HomeAssistantError(str(err)) from err
 
-    for name in ("configure_schedule", "create_patch", "reset_guard"):
+    for name in ("configure_schedule", "configure_weekly", "create_patch", "reset_guard"):
         hass.services.async_register(
             DOMAIN,
             name,
             handle,
-            schema=PLAN if name == "configure_schedule" else vol.Schema(BASE),
+            schema={"configure_schedule": PLAN, "configure_weekly": WEEKLY}.get(
+                name, vol.Schema(BASE)
+            ),
             supports_response=SupportsResponse.OPTIONAL,
         )
     return True

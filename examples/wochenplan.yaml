@@ -1,0 +1,11 @@
+# In Entwicklerwerkzeuge > Aktionen ausführen. IDs aus Entitätsattributen.
+action: patchmon.configure_weekly
+data:
+  config_entry_id: DEINE_HA_KONFIGURATIONS_ID
+  host_id: DEINE_PATCHMON_HOST_UUID
+  fixed_time: "23:00"
+  weekdays: [0, 4]
+  timezone: Europe/Berlin
+  security_mode: window
+# security_mode: immediate wählt zeitnahe selektive Sicherheitsupdates.
+# Nach Änderung den vorhandenen Automatikschalter bewusst aktivieren.

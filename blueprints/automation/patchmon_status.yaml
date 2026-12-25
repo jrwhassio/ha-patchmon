@@ -1,0 +1,79 @@
+blueprint:
+  name: PatchMon Status und Entwarnung
+  description: Meldet Fehler, Auftragssperren und anhaltend fehlende Überwachung je Host; Aktionen frei wählbar.
+  domain: automation
+  input:
+    patch_status:
+      name: Patchstatus-Sensor
+      selector:
+        entity:
+          filter:
+            - integration: patchmon
+              domain: sensor
+    alert_latch:
+      name: Alarm-Merker (eigener Helfer je Host)
+      description: Ein Eingabe-Schalter speichert, ob bereits ein Alarm ausgelöst wurde.
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+    alert_actions:
+      name: Alarmaktionen
+      selector:
+        action: {}
+    recovery_actions:
+      name: Entwarnungsaktionen
+      default: []
+      selector:
+        action: {}
+trigger:
+  - platform: state
+    entity_id: !input patch_status
+    to:
+      - failed
+      - not_found
+      - 'Fehler – prüfen'
+      - 'Unklar - gesperrt'
+      - 'Bereinigt - Freigabe prüfen'
+    id: alert
+  - platform: state
+    entity_id: !input patch_status
+    to:
+      - unavailable
+      - unknown
+    for: "00:10:00"
+    id: alert
+  - platform: state
+    entity_id: !input patch_status
+    to: Bereit
+    id: ready
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: alert
+          - condition: state
+            entity_id: !input alert_latch
+            state: 'off'
+        sequence:
+          - choose:
+              - conditions: []
+                sequence: !input alert_actions
+          - service: input_boolean.turn_on
+            target:
+              entity_id: !input alert_latch
+      - conditions:
+          - condition: trigger
+            id: ready
+          - condition: state
+            entity_id: !input alert_latch
+            state: 'on'
+        sequence:
+          - choose:
+              - conditions: []
+                sequence: !input recovery_actions
+          - service: input_boolean.turn_off
+            target:
+              entity_id: !input alert_latch
+mode: queued
+max: 10
